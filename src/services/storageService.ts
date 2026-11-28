@@ -1,0 +1,957 @@
+import type {
+  Book,
+  BookmarkRibbonState,
+  DailyReadingLog,
+  GoalPeriod,
+  LightingSyncPreferences,
+  PageNote,
+  ReaderPreferences,
+  ReadingCollection,
+  ReadingGoal,
+  ReadingProgress,
+  RecentlyReadEntry,
+  ShelfCategory,
+  ShelfOrganizationState,
+  ShelfSortOption,
+} from '../types/library';
+
+import {
+  clampAtmosphereIntensity,
+  clampGoalTargetPages,
+  DEFAULT_ATMOSPHERE_INTENSITY,
+  DEFAULT_READING_GOAL,
+  getPagesReadFromProgress,
+  getWeatherPhaseForHour,
+  removePageNoteFromProgress,
+  resolveAudioEnvironment,
+  resolvePaperTheme,
+  resolveShelfTexture,
+  resolveShelfWeatherPhase,
+  toLocalDateKey,
+  upsertPageNoteInProgress,
+} from '../utils/bookHelpers';
+
+const PROGRESS_KEY = 'nexshelf_reading_progress_v1';
+const BOOKMARKS_KEY = 'nexshelf_bookmarks_v1';
+const PREFS_KEY = 'nexshelf_reader_prefs_v1';
+const SORT_KEY = 'nexshelf_shelf_sort_v1';
+const ATMOSPHERE_KEY = 'nexshelf_atmosphere_intensity_v1';
+const LIGHTING_SYNC_KEY = 'nexshelf_lighting_sync_v1';
+const GOAL_FALLBACK_KEY = 'nexshelf_reading_goal_fallback_v1';
+const DAILY_LOGS_FALLBACK_KEY = 'nexshelf_daily_reading_logs_fallback_v1';
+const RIBBON_FALLBACK_KEY = 'nexshelf_bookmark_ribbons_fallback_v1';
+const PERSONAL_FALLBACK_KEY = 'nexshelf_personal_books_fallback_v1';
+const RECENT_FALLBACK_KEY = 'nexshelf_recently_read_fallback_v1';
+const SHELF_ORG_FALLBACK_KEY = 'nexshelf_shelf_org_fallback_v1';
+const COLLECTIONS_FALLBACK_KEY = 'nexshelf_collections_fallback_v1';
+
+const DB_NAME = 'nexshelf_library_db';
+const DB_VERSION = 7;
+const PERSONAL_STORE = 'personal_books';
+const RECENT_STORE = 'recently_read';
+const PROGRESS_STORE = 'reading_progress';
+const GOALS_STORE = 'reading_goals';
+const DAILY_LOGS_STORE = 'daily_reading_logs';
+const RIBBON_STORE = 'bookmark_ribbons';
+const SHELF_ORG_STORE = 'shelf_organization';
+const COLLECTIONS_STORE = 'reading_collections';
+
+const DEFAULT_PREFS: ReaderPreferences = {
+  fontSize: 'medium',
+  paperTheme: 'parchment',
+  soundMuted: false,
+  audioEnvironment: 'library-silence',
+  shelfTexture: 'ancient-library',
+  environment: 'standard',
+  speechVoiceURI: '',
+  speechRate: 1,
+  autoTurnPages: false,
+};
+
+function safeReadJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteJson<T>(key: string, value: T): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function getAllReadingProgress(): Record<string, ReadingProgress> {
+  return safeReadJson<Record<string, ReadingProgress>>(PROGRESS_KEY, {});
+}
+
+export function getBookProgress(bookId: string): ReadingProgress | null {
+  const all = getAllReadingProgress();
+  return all[bookId] || null;
+}
+
+export function saveBookProgress(bookId: string, pageIndex: number, totalPages: number): ReadingProgress {
+  const now = Date.now();
+  const all = getAllReadingProgress();
+  const previous = all[bookId];
+  const entry: ReadingProgress = {
+    bookId,
+    pageIndex,
+    totalPages,
+    updatedAt: now,
+    ...(previous?.notes && Object.keys(previous.notes).length > 0
+      ? { notes: previous.notes }
+      : {}),
+  };
+  const prevPages = previous ? getPagesReadFromProgress(previous) : 0;
+  const nextPages = getPagesReadFromProgress(entry);
+  const deltaPages = Math.max(0, nextPages - prevPages);
+
+  all[bookId] = entry;
+  safeWriteJson(PROGRESS_KEY, all);
+  void persistProgressEntryToDb(entry);
+
+  if (deltaPages > 0) {
+    void recordDailyReadingDelta(bookId, deltaPages, now);
+  }
+
+  return entry;
+}
+
+export function getBookPageNotes(bookId: string): Record<number, PageNote> {
+  const progress = getBookProgress(bookId);
+  return progress?.notes ? { ...progress.notes } : {};
+}
+
+export function saveBookPageNote(
+  bookId: string,
+  pageIndex: number,
+  totalPages: number,
+  text: string
+): ReadingProgress {
+  const all = getAllReadingProgress();
+  const existing: ReadingProgress = all[bookId] || {
+    bookId,
+    pageIndex: 0,
+    totalPages: Math.max(1, totalPages),
+    updatedAt: Date.now(),
+  };
+  const updated = upsertPageNoteInProgress(existing, pageIndex, text, Date.now());
+  all[bookId] = updated;
+  safeWriteJson(PROGRESS_KEY, all);
+  void persistProgressEntryToDb(updated);
+  return updated;
+}
+
+export function deleteBookPageNote(
+  bookId: string,
+  pageIndex: number
+): ReadingProgress | null {
+  const all = getAllReadingProgress();
+  const existing = all[bookId];
+  if (!existing) return null;
+  const updated = removePageNoteFromProgress(existing, pageIndex, Date.now());
+  all[bookId] = updated;
+  safeWriteJson(PROGRESS_KEY, all);
+  void persistProgressEntryToDb(updated);
+  return updated;
+}
+
+async function persistProgressEntryToDb(entry: ReadingProgress): Promise<void> {
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PROGRESS_STORE, 'readwrite');
+      const store = tx.objectStore(PROGRESS_STORE);
+      const req = store.put(entry);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Synchronous localStorage write already handled fallback
+  }
+}
+
+export async function loadAllReadingProgressFromDb(): Promise<Record<string, ReadingProgress>> {
+  const localMap = getAllReadingProgress();
+  try {
+    const db = await openLibraryDb();
+    const rows = await new Promise<ReadingProgress[]>((resolve, reject) => {
+      const tx = db.transaction(PROGRESS_STORE, 'readonly');
+      const store = tx.objectStore(PROGRESS_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => resolve((req.result as ReadingProgress[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+
+    const merged: Record<string, ReadingProgress> = { ...localMap };
+    for (const row of rows) {
+      if (row && row.bookId) {
+        const existing = merged[row.bookId];
+        if (!existing || row.updatedAt >= existing.updatedAt) {
+          merged[row.bookId] = row;
+        }
+      }
+    }
+
+    // Backfill IndexedDB if localStorage had entries not yet stored in IndexedDB
+    const dbIds = new Set(rows.map((r) => r.bookId));
+    const missingInDb = Object.values(localMap).filter((item) => !dbIds.has(item.bookId));
+    for (const missing of missingInDb) {
+      void persistProgressEntryToDb(missing);
+    }
+
+    safeWriteJson(PROGRESS_KEY, merged);
+    return merged;
+  } catch {
+    return localMap;
+  }
+}
+
+export async function removeBookProgress(bookId: string): Promise<void> {
+  const all = getAllReadingProgress();
+  if (all[bookId]) {
+    delete all[bookId];
+    safeWriteJson(PROGRESS_KEY, all);
+  }
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PROGRESS_STORE, 'readwrite');
+      const store = tx.objectStore(PROGRESS_STORE);
+      const req = store.delete(bookId);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore IndexedDB unavailability
+  }
+}
+
+export function getBookBookmarksMap(): Record<string, number[]> {
+  return safeReadJson<Record<string, number[]>>(BOOKMARKS_KEY, {});
+}
+
+export function getBookBookmarks(bookId: string): number[] {
+  const all = getBookBookmarksMap();
+  return Array.isArray(all[bookId]) ? all[bookId] : [];
+}
+
+export function getAllBookmarkedIds(): Set<string> {
+  const all = safeReadJson<Record<string, number[]>>(BOOKMARKS_KEY, {});
+  const ids = new Set<string>();
+  for (const [bookId, pages] of Object.entries(all)) {
+    if (Array.isArray(pages) && pages.length > 0) {
+      ids.add(bookId);
+    }
+  }
+  return ids;
+}
+
+export function toggleBookBookmark(bookId: string, pageIndex: number): number[] {
+  const all = safeReadJson<Record<string, number[]>>(BOOKMARKS_KEY, {});
+  const current = new Set<number>(Array.isArray(all[bookId]) ? all[bookId] : []);
+  if (current.has(pageIndex)) {
+    current.delete(pageIndex);
+  } else {
+    current.add(pageIndex);
+  }
+  const sorted = Array.from(current).sort((a, b) => a - b);
+  all[bookId] = sorted;
+  safeWriteJson(BOOKMARKS_KEY, all);
+  return sorted;
+}
+
+export function getReaderPreferences(): ReaderPreferences {
+  const saved = safeReadJson<Partial<ReaderPreferences>>(PREFS_KEY, {});
+  return {
+    ...DEFAULT_PREFS,
+    ...saved,
+    paperTheme: resolvePaperTheme(saved.paperTheme),
+    audioEnvironment: resolveAudioEnvironment(saved.audioEnvironment),
+    shelfTexture: resolveShelfTexture(saved.shelfTexture),
+  };
+}
+
+export function saveReaderPreferences(prefs: ReaderPreferences): void {
+  safeWriteJson(PREFS_KEY, {
+    ...prefs,
+    paperTheme: resolvePaperTheme(prefs.paperTheme),
+    audioEnvironment: resolveAudioEnvironment(prefs.audioEnvironment),
+    shelfTexture: resolveShelfTexture(prefs.shelfTexture),
+  });
+}
+
+const DEFAULT_SHELF_SORTS: Record<ShelfCategory, ShelfSortOption> = {
+  'recently-read': 'recent',
+  classics: 'recent',
+  science: 'recent',
+  philosophy: 'recent',
+  personal: 'recent',
+};
+
+export function getShelfSortPreferences(): Record<ShelfCategory, ShelfSortOption> {
+  return {
+    ...DEFAULT_SHELF_SORTS,
+    ...safeReadJson<Partial<Record<ShelfCategory, ShelfSortOption>>>(SORT_KEY, {}),
+  };
+}
+
+export function saveShelfSortPreference(
+  category: ShelfCategory,
+  sortBy: ShelfSortOption
+): Record<ShelfCategory, ShelfSortOption> {
+  const next = {
+    ...getShelfSortPreferences(),
+    [category]: sortBy,
+  };
+  safeWriteJson(SORT_KEY, next);
+  return next;
+}
+
+export function getAtmosphereIntensity(): number {
+  const saved = safeReadJson<number | null>(ATMOSPHERE_KEY, null);
+  return saved === null
+    ? DEFAULT_ATMOSPHERE_INTENSITY
+    : clampAtmosphereIntensity(Number(saved));
+}
+
+export function saveAtmosphereIntensity(intensityPercent: number): number {
+  const clamped = clampAtmosphereIntensity(intensityPercent);
+  safeWriteJson(ATMOSPHERE_KEY, clamped);
+  return clamped;
+}
+
+export function getLightingSyncPreferences(
+  fallbackHour = 12
+): LightingSyncPreferences {
+  const defaultPhase = getWeatherPhaseForHour(fallbackHour);
+  const saved = safeReadJson<Partial<LightingSyncPreferences> | null>(
+    LIGHTING_SYNC_KEY,
+    null
+  );
+  if (!saved || typeof saved !== 'object') {
+    return {
+      autoClockSync: true,
+      manualPhase: defaultPhase,
+      hasCustomManualPhase: false,
+    };
+  }
+  return {
+    autoClockSync:
+      typeof saved.autoClockSync === 'boolean' ? saved.autoClockSync : true,
+    manualPhase: resolveShelfWeatherPhase(saved.manualPhase, defaultPhase),
+    hasCustomManualPhase: Boolean(saved.hasCustomManualPhase),
+  };
+}
+
+export function saveLightingSyncPreferences(
+  prefs: LightingSyncPreferences
+): LightingSyncPreferences {
+  const normalized: LightingSyncPreferences = {
+    autoClockSync: Boolean(prefs.autoClockSync),
+    manualPhase: resolveShelfWeatherPhase(prefs.manualPhase),
+    hasCustomManualPhase: Boolean(prefs.hasCustomManualPhase),
+  };
+  safeWriteJson(LIGHTING_SYNC_KEY, normalized);
+  return normalized;
+}
+
+function openLibraryDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(PERSONAL_STORE)) {
+        db.createObjectStore(PERSONAL_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(RECENT_STORE)) {
+        db.createObjectStore(RECENT_STORE, { keyPath: 'bookId' });
+      }
+      if (!db.objectStoreNames.contains(PROGRESS_STORE)) {
+        db.createObjectStore(PROGRESS_STORE, { keyPath: 'bookId' });
+      }
+      if (!db.objectStoreNames.contains(GOALS_STORE)) {
+        db.createObjectStore(GOALS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(DAILY_LOGS_STORE)) {
+        db.createObjectStore(DAILY_LOGS_STORE, { keyPath: 'dateKey' });
+      }
+      if (!db.objectStoreNames.contains(RIBBON_STORE)) {
+        db.createObjectStore(RIBBON_STORE, { keyPath: 'bookId' });
+      }
+      if (!db.objectStoreNames.contains(SHELF_ORG_STORE)) {
+        db.createObjectStore(SHELF_ORG_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(COLLECTIONS_STORE)) {
+        db.createObjectStore(COLLECTIONS_STORE, { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('IndexedDB open error'));
+  });
+}
+
+export async function loadPersonalBooks(): Promise<Book[]> {
+  try {
+    const db = await openLibraryDb();
+    return await new Promise<Book[]>((resolve, reject) => {
+      const tx = db.transaction(PERSONAL_STORE, 'readonly');
+      const store = tx.objectStore(PERSONAL_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = (req.result as Book[]) || [];
+        rows.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+        resolve(rows);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
+  }
+}
+
+export async function savePersonalBook(book: Book): Promise<void> {
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PERSONAL_STORE, 'readwrite');
+      const store = tx.objectStore(PERSONAL_STORE);
+      const req = store.put(book);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    const current = safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
+    const filtered = current.filter((b) => b.id !== book.id);
+    safeWriteJson(PERSONAL_FALLBACK_KEY, [book, ...filtered]);
+  }
+}
+
+export async function deletePersonalBook(bookId: string): Promise<void> {
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PERSONAL_STORE, 'readwrite');
+      const store = tx.objectStore(PERSONAL_STORE);
+      const req = store.delete(bookId);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    const current = safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
+    safeWriteJson(
+      PERSONAL_FALLBACK_KEY,
+      current.filter((b) => b.id !== bookId)
+    );
+  }
+}
+
+export async function loadRecentlyRead(): Promise<RecentlyReadEntry[]> {
+  try {
+    const db = await openLibraryDb();
+    return await new Promise<RecentlyReadEntry[]>((resolve, reject) => {
+      const tx = db.transaction(RECENT_STORE, 'readonly');
+      const store = tx.objectStore(RECENT_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = (req.result as RecentlyReadEntry[]) || [];
+        rows.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+        resolve(rows);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    const fallback = safeReadJson<RecentlyReadEntry[]>(RECENT_FALLBACK_KEY, []);
+    return [...fallback].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+  }
+}
+
+export async function recordBookOpened(
+  book: Book,
+  timestamp = Date.now()
+): Promise<RecentlyReadEntry[]> {
+  const entry: RecentlyReadEntry = {
+    bookId: book.id,
+    lastOpenedAt: timestamp,
+    bookSnapshot: book,
+  };
+
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(RECENT_STORE, 'readwrite');
+      const store = tx.objectStore(RECENT_STORE);
+      const req = store.put(entry);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return await loadRecentlyRead();
+  } catch {
+    const current = safeReadJson<RecentlyReadEntry[]>(RECENT_FALLBACK_KEY, []);
+    const next = [entry, ...current.filter((r) => r.bookId !== book.id)].sort(
+      (a, b) => b.lastOpenedAt - a.lastOpenedAt
+    );
+    safeWriteJson(RECENT_FALLBACK_KEY, next);
+    return next;
+  }
+}
+
+export async function removeRecentlyRead(bookId: string): Promise<RecentlyReadEntry[]> {
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(RECENT_STORE, 'readwrite');
+      const store = tx.objectStore(RECENT_STORE);
+      const req = store.delete(bookId);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return await loadRecentlyRead();
+  } catch {
+    const current = safeReadJson<RecentlyReadEntry[]>(RECENT_FALLBACK_KEY, []);
+    const next = current.filter((r) => r.bookId !== bookId);
+    safeWriteJson(RECENT_FALLBACK_KEY, next);
+    return next;
+  }
+}
+
+interface StoredReadingGoalRow extends ReadingGoal {
+  id: 'active';
+}
+
+export async function loadReadingGoal(): Promise<ReadingGoal> {
+  const fallback = safeReadJson<ReadingGoal>(GOAL_FALLBACK_KEY, DEFAULT_READING_GOAL);
+  try {
+    const db = await openLibraryDb();
+    const row = await new Promise<StoredReadingGoalRow | undefined>((resolve, reject) => {
+      const tx = db.transaction(GOALS_STORE, 'readonly');
+      const store = tx.objectStore(GOALS_STORE);
+      const req = store.get('active');
+      req.onsuccess = () => resolve(req.result as StoredReadingGoalRow | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (!row) {
+      return {
+        period: fallback.period === 'weekly' ? 'weekly' : 'daily',
+        targetPages: clampGoalTargetPages(fallback.targetPages),
+        updatedAt: fallback.updatedAt || 0,
+      };
+    }
+    return {
+      period: row.period === 'weekly' ? 'weekly' : 'daily',
+      targetPages: clampGoalTargetPages(row.targetPages),
+      updatedAt: row.updatedAt || 0,
+    };
+  } catch {
+    return {
+      period: fallback.period === 'weekly' ? 'weekly' : 'daily',
+      targetPages: clampGoalTargetPages(fallback.targetPages),
+      updatedAt: fallback.updatedAt || 0,
+    };
+  }
+}
+
+export async function saveReadingGoal(
+  period: GoalPeriod,
+  targetPages: number
+): Promise<ReadingGoal> {
+  const normalized: ReadingGoal = {
+    period: period === 'weekly' ? 'weekly' : 'daily',
+    targetPages: clampGoalTargetPages(targetPages),
+    updatedAt: Date.now(),
+  };
+  safeWriteJson(GOAL_FALLBACK_KEY, normalized);
+
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(GOALS_STORE, 'readwrite');
+      const store = tx.objectStore(GOALS_STORE);
+      const req = store.put({ id: 'active', ...normalized } satisfies StoredReadingGoalRow);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Fallback already written to localStorage
+  }
+
+  return normalized;
+}
+
+function readDailyLogsFallbackMap(): Record<string, DailyReadingLog> {
+  return safeReadJson<Record<string, DailyReadingLog>>(DAILY_LOGS_FALLBACK_KEY, {});
+}
+
+async function recordDailyReadingDelta(
+  bookId: string,
+  deltaPages: number,
+  timestamp = Date.now()
+): Promise<void> {
+  if (deltaPages <= 0) return;
+  const dateKey = toLocalDateKey(timestamp);
+  const fallbackMap = readDailyLogsFallbackMap();
+  const existingFallback = fallbackMap[dateKey];
+  const mergedBookIds = new Set<string>(existingFallback?.bookIds || []);
+  mergedBookIds.add(bookId);
+
+  const nextFallback: DailyReadingLog = {
+    dateKey,
+    pagesRead: (existingFallback?.pagesRead || 0) + deltaPages,
+    durationSeconds: existingFallback?.durationSeconds || 0,
+    bookIds: Array.from(mergedBookIds),
+    updatedAt: timestamp,
+  };
+  fallbackMap[dateKey] = nextFallback;
+  safeWriteJson(DAILY_LOGS_FALLBACK_KEY, fallbackMap);
+
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(DAILY_LOGS_STORE, 'readwrite');
+      const store = tx.objectStore(DAILY_LOGS_STORE);
+      const getReq = store.get(dateKey);
+      getReq.onsuccess = () => {
+        const current = getReq.result as DailyReadingLog | undefined;
+        const dbBookIds = new Set<string>(current?.bookIds || []);
+        dbBookIds.add(bookId);
+        const updated: DailyReadingLog = {
+          dateKey,
+          pagesRead: (current?.pagesRead || 0) + deltaPages,
+          durationSeconds: current?.durationSeconds || 0,
+          bookIds: Array.from(dbBookIds),
+          updatedAt: timestamp,
+        };
+        const putReq = store.put(updated);
+        putReq.onsuccess = () => resolve();
+        putReq.onerror = () => reject(putReq.error);
+      };
+      getReq.onerror = () => reject(getReq.error);
+    });
+  } catch {
+    // Fallback already persisted in localStorage
+  }
+}
+
+export async function recordDailyReadingDuration(
+  bookId: string,
+  deltaSeconds: number,
+  timestamp = Date.now()
+): Promise<void> {
+  if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
+  const safeDelta = Math.max(1, Math.round(deltaSeconds));
+  const dateKey = toLocalDateKey(timestamp);
+  const fallbackMap = readDailyLogsFallbackMap();
+  const existingFallback = fallbackMap[dateKey];
+  const mergedBookIds = new Set<string>(existingFallback?.bookIds || []);
+  mergedBookIds.add(bookId);
+
+  const nextFallback: DailyReadingLog = {
+    dateKey,
+    pagesRead: existingFallback?.pagesRead || 0,
+    durationSeconds: (existingFallback?.durationSeconds || 0) + safeDelta,
+    bookIds: Array.from(mergedBookIds),
+    updatedAt: timestamp,
+  };
+  fallbackMap[dateKey] = nextFallback;
+  safeWriteJson(DAILY_LOGS_FALLBACK_KEY, fallbackMap);
+
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(DAILY_LOGS_STORE, 'readwrite');
+      const store = tx.objectStore(DAILY_LOGS_STORE);
+      const getReq = store.get(dateKey);
+      getReq.onsuccess = () => {
+        const current = getReq.result as DailyReadingLog | undefined;
+        const dbBookIds = new Set<string>(current?.bookIds || []);
+        dbBookIds.add(bookId);
+        const updated: DailyReadingLog = {
+          dateKey,
+          pagesRead: current?.pagesRead || 0,
+          durationSeconds: (current?.durationSeconds || 0) + safeDelta,
+          bookIds: Array.from(dbBookIds),
+          updatedAt: timestamp,
+        };
+        const putReq = store.put(updated);
+        putReq.onsuccess = () => resolve();
+        putReq.onerror = () => reject(putReq.error);
+      };
+      getReq.onerror = () => reject(getReq.error);
+    });
+  } catch {
+    // Fallback already persisted in localStorage
+  }
+}
+
+export async function loadDailyReadingLogs(): Promise<DailyReadingLog[]> {
+  const fallbackRows = Object.values(readDailyLogsFallbackMap());
+  try {
+    const db = await openLibraryDb();
+    const rows = await new Promise<DailyReadingLog[]>((resolve, reject) => {
+      const tx = db.transaction(DAILY_LOGS_STORE, 'readonly');
+      const store = tx.objectStore(DAILY_LOGS_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => resolve((req.result as DailyReadingLog[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+
+    const merged = new Map<string, DailyReadingLog>();
+    for (const row of fallbackRows) {
+      if (row && row.dateKey) merged.set(row.dateKey, row);
+    }
+    for (const row of rows) {
+      if (!row || !row.dateKey) continue;
+      const prev = merged.get(row.dateKey);
+      if (!prev || row.updatedAt >= prev.updatedAt) {
+        merged.set(row.dateKey, row);
+      }
+    }
+
+    // Backfill IndexedDB if localStorage fallback had entries missing from IndexedDB
+    const dbKeys = new Set(rows.map((r) => r.dateKey));
+    const missingInDb = fallbackRows.filter((row) => !dbKeys.has(row.dateKey));
+    if (missingInDb.length > 0) {
+      try {
+        const tx = db.transaction(DAILY_LOGS_STORE, 'readwrite');
+        const store = tx.objectStore(DAILY_LOGS_STORE);
+        for (const item of missingInDb) {
+          store.put(item);
+        }
+      } catch {
+        // Ignore backfill errors
+      }
+    }
+
+    return Array.from(merged.values()).sort((a, b) =>
+      a.dateKey.localeCompare(b.dateKey)
+    );
+  } catch {
+    return fallbackRows.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  }
+}
+
+export async function loadBookmarkRibbon(
+  bookId: string
+): Promise<BookmarkRibbonState | null> {
+  const fallbackMap = safeReadJson<Record<string, BookmarkRibbonState>>(
+    RIBBON_FALLBACK_KEY,
+    {}
+  );
+  const fallback = fallbackMap[bookId] || null;
+  try {
+    const db = await openLibraryDb();
+    const row = await new Promise<BookmarkRibbonState | undefined>((resolve, reject) => {
+      const tx = db.transaction(RIBBON_STORE, 'readonly');
+      const store = tx.objectStore(RIBBON_STORE);
+      const req = store.get(bookId);
+      req.onsuccess = () => resolve(req.result as BookmarkRibbonState | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (!row) return fallback;
+    if (!fallback || row.updatedAt >= fallback.updatedAt) {
+      return row;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function saveBookmarkRibbon(
+  state: BookmarkRibbonState
+): Promise<BookmarkRibbonState> {
+  const normalized: BookmarkRibbonState = {
+    ...state,
+    updatedAt: state.updatedAt || Date.now(),
+  };
+  const fallbackMap = safeReadJson<Record<string, BookmarkRibbonState>>(
+    RIBBON_FALLBACK_KEY,
+    {}
+  );
+  fallbackMap[normalized.bookId] = normalized;
+  safeWriteJson(RIBBON_FALLBACK_KEY, fallbackMap);
+
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(RIBBON_STORE, 'readwrite');
+      const store = tx.objectStore(RIBBON_STORE);
+      const req = store.put(normalized);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Fallback already written to localStorage
+  }
+
+  return normalized;
+}
+
+const DEFAULT_SHELF_ORGANIZATION: ShelfOrganizationState = {
+  customShelfTitles: {},
+  bookCategoryOverrides: {},
+  updatedAt: 0,
+};
+
+interface StoredShelfOrganizationRow extends ShelfOrganizationState {
+  id: 'active';
+}
+
+export async function loadShelfOrganization(): Promise<ShelfOrganizationState> {
+  const fallback = safeReadJson<ShelfOrganizationState>(
+    SHELF_ORG_FALLBACK_KEY,
+    DEFAULT_SHELF_ORGANIZATION
+  );
+  try {
+    const db = await openLibraryDb();
+    const row = await new Promise<StoredShelfOrganizationRow | undefined>(
+      (resolve, reject) => {
+        const tx = db.transaction(SHELF_ORG_STORE, 'readonly');
+        const store = tx.objectStore(SHELF_ORG_STORE);
+        const req = store.get('active');
+        req.onsuccess = () =>
+          resolve(req.result as StoredShelfOrganizationRow | undefined);
+        req.onerror = () => reject(req.error);
+      }
+    );
+    const source =
+      row && row.updatedAt >= (fallback.updatedAt || 0) ? row : fallback;
+    return {
+      customShelfTitles: source.customShelfTitles || {},
+      bookCategoryOverrides: source.bookCategoryOverrides || {},
+      updatedAt: source.updatedAt || 0,
+    };
+  } catch {
+    return {
+      customShelfTitles: fallback.customShelfTitles || {},
+      bookCategoryOverrides: fallback.bookCategoryOverrides || {},
+      updatedAt: fallback.updatedAt || 0,
+    };
+  }
+}
+
+export async function saveShelfOrganization(
+  state: ShelfOrganizationState
+): Promise<ShelfOrganizationState> {
+  const normalized: ShelfOrganizationState = {
+    customShelfTitles: { ...(state.customShelfTitles || {}) },
+    bookCategoryOverrides: { ...(state.bookCategoryOverrides || {}) },
+    updatedAt: state.updatedAt || Date.now(),
+  };
+  safeWriteJson(SHELF_ORG_FALLBACK_KEY, normalized);
+
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(SHELF_ORG_STORE, 'readwrite');
+      const store = tx.objectStore(SHELF_ORG_STORE);
+      const req = store.put({
+        id: 'active',
+        ...normalized,
+      } satisfies StoredShelfOrganizationRow);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Fallback already saved in localStorage
+  }
+
+  return normalized;
+}
+
+export async function loadAllBookmarkRibbons(): Promise<
+  Record<string, BookmarkRibbonState>
+> {
+  const fallbackMap = safeReadJson<Record<string, BookmarkRibbonState>>(
+    RIBBON_FALLBACK_KEY,
+    {}
+  );
+  try {
+    const db = await openLibraryDb();
+    const rows = await new Promise<BookmarkRibbonState[]>((resolve, reject) => {
+      const tx = db.transaction(RIBBON_STORE, 'readonly');
+      const store = tx.objectStore(RIBBON_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => resolve((req.result as BookmarkRibbonState[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+    const merged: Record<string, BookmarkRibbonState> = { ...fallbackMap };
+    for (const row of rows) {
+      if (!row || !row.bookId) continue;
+      const prev = merged[row.bookId];
+      if (!prev || row.updatedAt >= prev.updatedAt) {
+        merged[row.bookId] = row;
+      }
+    }
+    return merged;
+  } catch {
+    return fallbackMap;
+  }
+}
+
+interface StoredCollectionsRow {
+  id: 'active';
+  collections: ReadingCollection[];
+  updatedAt: number;
+}
+
+export async function loadReadingCollections(): Promise<ReadingCollection[]> {
+  const fallback = safeReadJson<ReadingCollection[]>(COLLECTIONS_FALLBACK_KEY, []);
+  try {
+    const db = await openLibraryDb();
+    const row = await new Promise<StoredCollectionsRow | undefined>((resolve, reject) => {
+      const tx = db.transaction(COLLECTIONS_STORE, 'readonly');
+      const store = tx.objectStore(COLLECTIONS_STORE);
+      const req = store.get('active');
+      req.onsuccess = () => resolve(req.result as StoredCollectionsRow | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (row && Array.isArray(row.collections)) {
+      return row.collections;
+    }
+    return Array.isArray(fallback) ? fallback : [];
+  } catch {
+    return Array.isArray(fallback) ? fallback : [];
+  }
+}
+
+export async function saveReadingCollections(
+  collections: ReadingCollection[]
+): Promise<ReadingCollection[]> {
+  const normalized = collections.map((col) => ({
+    ...col,
+    bookIds: Array.from(new Set(col.bookIds)),
+  }));
+  safeWriteJson(COLLECTIONS_FALLBACK_KEY, normalized);
+
+  try {
+    const db = await openLibraryDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(COLLECTIONS_STORE, 'readwrite');
+      const store = tx.objectStore(COLLECTIONS_STORE);
+      const req = store.put({
+        id: 'active',
+        collections: normalized,
+        updatedAt: Date.now(),
+      } satisfies StoredCollectionsRow);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Fallback already saved in localStorage
+  }
+
+  return normalized;
+}
+

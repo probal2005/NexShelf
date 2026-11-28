@@ -1,0 +1,6 @@
+{
+  "name": "NexShelf",
+  "description": "Your Infinite Tactile Digital Library — An offline-first 3D glassmorphic and smoked-walnut bookshelf with live public-domain archives and a 2-page flip reader.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

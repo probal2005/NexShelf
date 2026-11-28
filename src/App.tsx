@@ -1,0 +1,1028 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AudioEnvironment,
+  Book,
+  BookmarkRibbonState,
+  DailyReadingLog,
+  GoalPeriod,
+  LightingSyncPreferences,
+  LiteraryQuote,
+  ReaderPreferences,
+  ReadingCollection,
+  ReadingGoal,
+  ReadingProgress,
+  RecentlyReadEntry,
+  ShelfCategory,
+  ShelfOrganizationState,
+  ShelfSortOption,
+  ShelfTextureTheme,
+  ShelfWeatherPhase,
+} from './types/library';
+import { SEED_BOOKS, SHELF_DEFINITIONS } from './data/seedBooks';
+import { fetchGutendexBooks } from './services/gutendexApi';
+import { fetchOpenLibraryBooks } from './services/openLibraryApi';
+import { fetchInternetArchiveBooks } from './services/internetArchiveApi';
+import { fetchGoogleBooks } from './services/googleBooksApi';
+import { fetchRandomLiteraryQuote } from './services/literaryQuoteApi';
+import {
+  deletePersonalBook,
+  getAllBookmarkedIds,
+  getAllReadingProgress,
+  getAtmosphereIntensity,
+  getBookBookmarksMap,
+  getLightingSyncPreferences,
+  getReaderPreferences,
+  getShelfSortPreferences,
+  loadAllBookmarkRibbons,
+  loadAllReadingProgressFromDb,
+  loadDailyReadingLogs,
+  loadPersonalBooks,
+  loadReadingCollections,
+  loadReadingGoal,
+  loadRecentlyRead,
+  loadShelfOrganization,
+  recordBookOpened,
+  removeBookProgress,
+  removeRecentlyRead,
+  saveAtmosphereIntensity,
+  saveLightingSyncPreferences,
+  savePersonalBook,
+  saveReaderPreferences,
+  saveReadingCollections,
+  saveReadingGoal,
+  saveShelfOrganization,
+  saveShelfSortPreference,
+} from './services/storageService';
+import {
+  applyShelfOrganization,
+  buildBookmarkedItemsList,
+  buildRecentlyReadBooks,
+  computeReadingGoalSummary,
+  computeTimeOfDayLighting,
+  createReadingCollection,
+  DEFAULT_READING_GOAL,
+  deleteReadingCollection,
+  filterBooksByQuery,
+  formatLocalTimeLabel,
+  getFractionalHour,
+  getNextShelfWeatherMode,
+  getShelfWeatherProfile,
+  isOrganizationalShelf,
+  mergeUniqueBooks,
+  normalizePointerPosition,
+  renameReadingCollection,
+  resolveAudioEnvironment,
+  resolveShelfTexture,
+  resolveShelfTitle,
+  resolveShelfWeatherPhase,
+  resolveWeatherModeFromSync,
+  sanitizeShelfTitle,
+  sortBooksForShelf,
+  toggleBookInCollection,
+  toggleClockSyncLighting,
+} from './utils/bookHelpers';
+import { stopAmbientAudio, syncAmbientAudio } from './utils/soundSynthesizer';
+import { Navbar } from './components/Navbar';
+import { WorkspaceBar } from './components/WorkspaceBar';
+import { LibraryShelf } from './components/LibraryShelf';
+import { BookReaderModal } from './components/BookReaderModal';
+import { UploadModal } from './components/UploadModal';
+import { ReadmeModal } from './components/ReadmeModal';
+import { ReadingGoalsModal } from './components/ReadingGoalsModal';
+import { KeyboardShortcutsOverlay } from './components/KeyboardShortcutsOverlay';
+import { ShelfAtmosphereParticles } from './components/ShelfAtmosphereParticles';
+import { CollectionsModal } from './components/CollectionsModal';
+
+export default function App() {
+  const [books, setBooks] = useState<Book[]>(SEED_BOOKS);
+  const [activeSection, setActiveSection] = useState<ShelfCategory | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [isHydratingLive, setIsHydratingLive] = useState(true);
+  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+  const [lampWarmth, setLampWarmth] = useState(true);
+  const [atmosphereIntensity, setAtmosphereIntensity] = useState<number>(() =>
+    getAtmosphereIntensity()
+  );
+  const [localFractionalHour, setLocalFractionalHour] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const hourParam = new URLSearchParams(window.location.search).get('hour');
+      if (hourParam !== null) {
+        const parsed = Number(hourParam);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 24) {
+          return parsed % 24;
+        }
+      }
+    }
+    return getFractionalHour(new Date());
+  });
+  const [lightingSync, setLightingSync] = useState<LightingSyncPreferences>(() =>
+    getLightingSyncPreferences(localFractionalHour)
+  );
+  const weatherMode = resolveWeatherModeFromSync(
+    lightingSync.autoClockSync,
+    lightingSync.manualPhase
+  );
+
+  const [preferences, setPreferences] = useState<ReaderPreferences>(() =>
+    getReaderPreferences()
+  );
+  const [progressMap, setProgressMap] = useState<Record<string, ReadingProgress>>(() =>
+    getAllReadingProgress()
+  );
+  const [bookmarksMap, setBookmarksMap] = useState<Record<string, number[]>>(() =>
+    getBookBookmarksMap()
+  );
+  const [ribbonsMap, setRibbonsMap] = useState<Record<string, BookmarkRibbonState>>({});
+  const [collections, setCollections] = useState<ReadingCollection[]>([]);
+  const [shelfSortMap, setShelfSortMap] = useState<Record<ShelfCategory, ShelfSortOption>>(
+    () => getShelfSortPreferences()
+  );
+  const [recentEntries, setRecentEntries] = useState<RecentlyReadEntry[]>([]);
+  const [readingGoal, setReadingGoal] = useState<ReadingGoal>(DEFAULT_READING_GOAL);
+  const [dailyLogs, setDailyLogs] = useState<DailyReadingLog[]>([]);
+  const [shelfOrg, setShelfOrg] = useState<ShelfOrganizationState>({
+    customShelfTitles: {},
+    bookCategoryOverrides: {},
+    updatedAt: 0,
+  });
+  const shelfOverridesRef = useRef<Record<string, ShelfCategory>>({});
+  const [draggedBookId, setDraggedBookId] = useState<string | null>(null);
+  const [literaryQuote, setLiteraryQuote] = useState<LiteraryQuote | null>(null);
+  const [isLoadingQuote, setIsLoadingQuote] = useState<boolean>(true);
+
+  const [activeBook, setActiveBook] = useState<Book | null>(null);
+  const [activeBookInitialPage, setActiveBookInitialPage] = useState<number | undefined>(
+    undefined
+  );
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showReadmeModal, setShowReadmeModal] = useState(false);
+  const [showGoalsModal, setShowGoalsModal] = useState(false);
+  const [showShortcutsOverlay, setShowShortcutsOverlay] = useState(false);
+  const [showCollectionsModal, setShowCollectionsModal] = useState(false);
+  const [showAnalyticsDashboard, setShowAnalyticsDashboard] = useState(false);
+
+  const hallRef = useRef<HTMLDivElement | null>(null);
+  const parallaxTargetRef = useRef({ nx: 0, ny: 0 });
+  const parallaxCurrentRef = useRef({ nx: 0, ny: 0 });
+  const parallaxRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    shelfOverridesRef.current = shelfOrg.bookCategoryOverrides;
+  }, [shelfOrg.bookCategoryOverrides]);
+
+  useEffect(() => {
+    const hasPinnedHour =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('hour');
+    if (hasPinnedHour || !lightingSync.autoClockSync) return;
+
+    const syncClock = () => {
+      setLocalFractionalHour(getFractionalHour(new Date()));
+    };
+    syncClock();
+    const timerId = window.setInterval(syncClock, 30_000);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [lightingSync.autoClockSync]);
+
+  useEffect(() => {
+    return () => {
+      if (parallaxRafRef.current !== null) {
+        window.cancelAnimationFrame(parallaxRafRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleParallaxLoop = useCallback(() => {
+    if (parallaxRafRef.current !== null) return;
+
+    const tick = () => {
+      const target = parallaxTargetRef.current;
+      const curr = parallaxCurrentRef.current;
+      curr.nx += (target.nx - curr.nx) * 0.14;
+      curr.ny += (target.ny - curr.ny) * 0.14;
+
+      if (hallRef.current) {
+        hallRef.current.style.setProperty('--parallax-x', curr.nx.toFixed(4));
+        hallRef.current.style.setProperty('--parallax-y', curr.ny.toFixed(4));
+      }
+
+      if (
+        Math.abs(target.nx - curr.nx) > 0.002 ||
+        Math.abs(target.ny - curr.ny) > 0.002
+      ) {
+        parallaxRafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        curr.nx = target.nx;
+        curr.ny = target.ny;
+        if (hallRef.current) {
+          hallRef.current.style.setProperty('--parallax-x', curr.nx.toFixed(4));
+          hallRef.current.style.setProperty('--parallax-y', curr.ny.toFixed(4));
+        }
+        parallaxRafRef.current = null;
+      }
+    };
+
+    parallaxRafRef.current = window.requestAnimationFrame(tick);
+  }, []);
+
+  const handleHallMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        return;
+      }
+      parallaxTargetRef.current = normalizePointerPosition(
+        e.clientX,
+        e.clientY,
+        window.innerWidth,
+        window.innerHeight
+      );
+      scheduleParallaxLoop();
+    },
+    [scheduleParallaxLoop]
+  );
+
+  const handleHallMouseLeave = useCallback(() => {
+    parallaxTargetRef.current = { nx: 0, ny: 0 };
+    scheduleParallaxLoop();
+  }, [scheduleParallaxLoop]);
+
+  const refreshMetadataMaps = useCallback(() => {
+    setProgressMap(getAllReadingProgress());
+    setBookmarksMap(getBookBookmarksMap());
+    void loadAllBookmarkRibbons().then((ribbons) => {
+      setRibbonsMap(ribbons);
+    });
+    void loadDailyReadingLogs().then((logs) => {
+      setDailyLogs(logs);
+    });
+  }, []);
+
+  // Load literary quote on initial mount / page reload
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingQuote(true);
+    void fetchRandomLiteraryQuote().then((q) => {
+      if (!cancelled) {
+        setLiteraryQuote(q);
+        setIsLoadingQuote(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleRefreshQuote = useCallback(async () => {
+    setIsLoadingQuote(true);
+    const next = await fetchRandomLiteraryQuote(literaryQuote?.text);
+    setLiteraryQuote(next);
+    setIsLoadingQuote(false);
+  }, [literaryQuote?.text]);
+
+  // Global library keyboard shortcuts: Space / '/' focus search, '?' opens shortcuts overlay
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const anyModalOpen =
+        Boolean(activeBook) ||
+        showUploadModal ||
+        showReadmeModal ||
+        showGoalsModal ||
+        showShortcutsOverlay ||
+        showCollectionsModal;
+      if (anyModalOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName || '';
+      const isFormOrButton =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'BUTTON' ||
+        tag === 'A' ||
+        Boolean(target?.isContentEditable) ||
+        target?.getAttribute('role') === 'button' ||
+        target?.getAttribute('role') === 'slider';
+
+      if (e.key === ' ' && !isFormOrButton) {
+        e.preventDefault();
+        const searchEl = document.getElementById(
+          'library-search-input'
+        ) as HTMLInputElement | null;
+        searchEl?.focus();
+        searchEl?.select();
+      } else if (
+        e.key === '/' &&
+        tag !== 'INPUT' &&
+        tag !== 'TEXTAREA' &&
+        tag !== 'SELECT' &&
+        !target?.isContentEditable
+      ) {
+        e.preventDefault();
+        const searchEl = document.getElementById(
+          'library-search-input'
+        ) as HTMLInputElement | null;
+        searchEl?.focus();
+      } else if (
+        e.key === '?' &&
+        tag !== 'INPUT' &&
+        tag !== 'TEXTAREA' &&
+        tag !== 'SELECT' &&
+        !target?.isContentEditable
+      ) {
+        e.preventDefault();
+        setShowShortcutsOverlay(true);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeBook,
+    showUploadModal,
+    showReadmeModal,
+    showGoalsModal,
+    showShortcutsOverlay,
+    showCollectionsModal,
+  ]);
+
+  // Load local IndexedDB books & hydrate live public archives
+  useEffect(() => {
+    let cancelled = false;
+
+    async function bootstrapLibrary() {
+      const [
+        localBooks,
+        recent,
+        dbProgress,
+        savedGoal,
+        savedDailyLogs,
+        savedShelfOrg,
+        savedRibbons,
+        savedCollections,
+      ] = await Promise.all([
+        loadPersonalBooks(),
+        loadRecentlyRead(),
+        loadAllReadingProgressFromDb(),
+        loadReadingGoal(),
+        loadDailyReadingLogs(),
+        loadShelfOrganization(),
+        loadAllBookmarkRibbons(),
+        loadReadingCollections(),
+      ]);
+      if (!cancelled) {
+        shelfOverridesRef.current = savedShelfOrg.bookCategoryOverrides;
+        setShelfOrg(savedShelfOrg);
+        setRibbonsMap(savedRibbons);
+        setCollections(savedCollections);
+        setBooks((prev) =>
+          applyShelfOrganization(
+            localBooks.length > 0 ? mergeUniqueBooks(prev, localBooks) : prev,
+            savedShelfOrg.bookCategoryOverrides
+          )
+        );
+        if (recent.length > 0) {
+          setRecentEntries(recent);
+        }
+        setProgressMap(dbProgress);
+        setReadingGoal(savedGoal);
+        setDailyLogs(savedDailyLogs);
+      }
+
+      const [
+        gutenbergClassics,
+        openLibScience,
+        gutenbergPhilosophy,
+        archiveManuscripts,
+        googleDiscovery,
+      ] = await Promise.all([
+        fetchGutendexBooks({ topic: 'fiction', category: 'classics', limit: 6 }),
+        fetchOpenLibraryBooks({ query: 'computer science physics mathematics', category: 'science', limit: 5 }),
+        fetchGutendexBooks({ topic: 'philosophy', category: 'philosophy', limit: 5 }),
+        fetchInternetArchiveBooks({ query: 'history philosophy manuscript', category: 'philosophy', limit: 4 }),
+        fetchGoogleBooks({ query: 'classic literature astronomy science', limit: 4 }),
+      ]);
+
+      if (!cancelled) {
+        setBooks((prev) =>
+          applyShelfOrganization(
+            mergeUniqueBooks(prev, [
+              ...gutenbergClassics,
+              ...openLibScience,
+              ...gutenbergPhilosophy,
+              ...archiveManuscripts,
+              ...googleDiscovery,
+            ]),
+            shelfOverridesRef.current
+          )
+        );
+        setIsHydratingLive(false);
+      }
+    }
+
+    bootstrapLibrary();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    syncAmbientAudio(preferences.audioEnvironment, preferences.soundMuted);
+  }, [preferences.audioEnvironment, preferences.soundMuted]);
+
+  useEffect(() => {
+    return () => {
+      stopAmbientAudio();
+    };
+  }, []);
+
+  const handleUpdatePreferences = (next: ReaderPreferences) => {
+    setPreferences(next);
+    saveReaderPreferences(next);
+  };
+
+  const handleAudioEnvironmentChange = (nextEnv: AudioEnvironment) => {
+    const resolved = resolveAudioEnvironment(nextEnv);
+    const nextPrefs: ReaderPreferences = {
+      ...preferences,
+      audioEnvironment: resolved,
+    };
+    syncAmbientAudio(resolved, nextPrefs.soundMuted);
+    handleUpdatePreferences(nextPrefs);
+  };
+
+  const handleShelfTextureChange = (nextTexture: ShelfTextureTheme) => {
+    const resolved = resolveShelfTexture(nextTexture);
+    handleUpdatePreferences({
+      ...preferences,
+      shelfTexture: resolved,
+    });
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setAppliedQuery(value);
+  };
+
+  const handleSearchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    setAppliedQuery(q);
+    if (!q) return;
+
+    setIsSearchingRemote(true);
+    const [gutenbergHits, openLibraryHits, archiveHits, googleHits] = await Promise.all([
+      fetchGutendexBooks({ search: q, limit: 6 }),
+      fetchOpenLibraryBooks({ query: q, category: 'science', limit: 4 }),
+      fetchInternetArchiveBooks({ query: q, limit: 4 }),
+      fetchGoogleBooks({ query: q, limit: 4 }),
+    ]);
+
+    setBooks((prev) =>
+      applyShelfOrganization(
+        mergeUniqueBooks(prev, [
+          ...gutenbergHits,
+          ...openLibraryHits,
+          ...archiveHits,
+          ...googleHits,
+        ]),
+        shelfOverridesRef.current
+      )
+    );
+    setIsSearchingRemote(false);
+  };
+
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    setAppliedQuery('');
+  };
+
+  const handleAddPersonalBook = async (newBook: Book) => {
+    await savePersonalBook(newBook);
+    setBooks((prev) => [newBook, ...prev]);
+    setActiveSection('all');
+  };
+
+  const handleDeletePersonalBook = async (bookId: string) => {
+    await deletePersonalBook(bookId);
+    await removeBookProgress(bookId);
+    const updatedRecent = await removeRecentlyRead(bookId);
+    setRecentEntries(updatedRecent);
+    setBooks((prev) => prev.filter((b) => b.id !== bookId));
+    refreshMetadataMaps();
+  };
+
+  const handleOpenBookAtPage = useCallback((book: Book, initialPage?: number) => {
+    setActiveBookInitialPage(initialPage);
+    setActiveBook(book);
+    const openedAt = Date.now();
+    setRecentEntries((prev) => [
+      { bookId: book.id, lastOpenedAt: openedAt, bookSnapshot: book },
+      ...prev.filter((r) => r.bookId !== book.id),
+    ]);
+    void recordBookOpened(book, openedAt).then((persisted) => {
+      setRecentEntries(persisted);
+    });
+  }, []);
+
+  const handleOpenBook = useCallback(
+    (book: Book) => {
+      handleOpenBookAtPage(book, undefined);
+    },
+    [handleOpenBookAtPage]
+  );
+
+  const handleBookContentLoaded = (bookId: string, fullText: string) => {
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === bookId ? { ...b, content: fullText, isFullTextLoaded: true } : b
+      )
+    );
+    setActiveBook((prev) =>
+      prev && prev.id === bookId
+        ? { ...prev, content: fullText, isFullTextLoaded: true }
+        : prev
+    );
+  };
+
+  const handleCloseReader = () => {
+    setActiveBook(null);
+    setActiveBookInitialPage(undefined);
+    refreshMetadataMaps();
+  };
+
+  const handleShelfSortChange = (category: ShelfCategory, sortBy: ShelfSortOption) => {
+    setShelfSortMap(saveShelfSortPreference(category, sortBy));
+  };
+
+  const handleAtmosphereChange = (nextIntensity: number) => {
+    setAtmosphereIntensity(saveAtmosphereIntensity(nextIntensity));
+  };
+
+  const handleSaveGoal = async (period: GoalPeriod, targetPages: number) => {
+    const saved = await saveReadingGoal(period, targetPages);
+    setReadingGoal(saved);
+  };
+
+  const handleCreateCollection = useCallback((name: string) => {
+    setCollections((prev) => {
+      const next = createReadingCollection(name, prev);
+      void saveReadingCollections(next);
+      return next;
+    });
+  }, []);
+
+  const handleRenameCollection = useCallback(
+    (collectionId: string, nextName: string) => {
+      setCollections((prev) => {
+        const next = renameReadingCollection(prev, collectionId, nextName);
+        void saveReadingCollections(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleDeleteCollection = useCallback((collectionId: string) => {
+    setCollections((prev) => {
+      const next = deleteReadingCollection(prev, collectionId);
+      void saveReadingCollections(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleBookInCollection = useCallback(
+    (collectionId: string, bookId: string) => {
+      setCollections((prev) => {
+        const next = toggleBookInCollection(prev, collectionId, bookId);
+        void saveReadingCollections(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleRenameShelf = useCallback(
+    (category: ShelfCategory, nextRawTitle: string) => {
+      const def = SHELF_DEFINITIONS.find((s) => s.id === category);
+      const fallback = def?.title || category;
+      const sanitized = sanitizeShelfTitle(nextRawTitle, fallback);
+
+      setShelfOrg((prev) => {
+        const nextTitles = { ...prev.customShelfTitles };
+        if (sanitized === fallback) {
+          delete nextTitles[category];
+        } else {
+          nextTitles[category] = sanitized;
+        }
+        const nextState: ShelfOrganizationState = {
+          customShelfTitles: nextTitles,
+          bookCategoryOverrides: { ...prev.bookCategoryOverrides },
+          updatedAt: Date.now(),
+        };
+        void saveShelfOrganization(nextState);
+        return nextState;
+      });
+    },
+    []
+  );
+
+  const handleMoveBookToShelf = useCallback(
+    (bookId: string, targetCategory: ShelfCategory) => {
+      if (!isOrganizationalShelf(targetCategory)) return;
+
+      const movedBook = books.find((b) => b.id === bookId);
+      if (movedBook && movedBook.isPersonal) {
+        void savePersonalBook({ ...movedBook, category: targetCategory });
+      }
+
+      setShelfOrg((prev) => {
+        const nextOverrides = {
+          ...prev.bookCategoryOverrides,
+          [bookId]: targetCategory,
+        };
+        shelfOverridesRef.current = nextOverrides;
+        const nextState: ShelfOrganizationState = {
+          customShelfTitles: { ...prev.customShelfTitles },
+          bookCategoryOverrides: nextOverrides,
+          updatedAt: Date.now(),
+        };
+        void saveShelfOrganization(nextState);
+        return nextState;
+      });
+
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.id === bookId ? { ...b, category: targetCategory } : b
+        )
+      );
+      setRecentEntries((prev) =>
+        prev.map((entry) =>
+          entry.bookId === bookId && entry.bookSnapshot
+            ? {
+                ...entry,
+                bookSnapshot: { ...entry.bookSnapshot, category: targetCategory },
+              }
+            : entry
+        )
+      );
+    },
+    [books]
+  );
+
+  const visibleShelves = useMemo(() => {
+    if (activeSection === 'all') return SHELF_DEFINITIONS;
+    return SHELF_DEFINITIONS.filter((s) => s.id === activeSection);
+  }, [activeSection]);
+
+  const filteredBooksByShelf = useMemo(() => {
+    const map: Record<ShelfCategory, Book[]> = {
+      'recently-read': [],
+      classics: [],
+      science: [],
+      philosophy: [],
+      personal: [],
+    };
+    const recentlyReadBooks = buildRecentlyReadBooks(books, recentEntries);
+    for (const shelf of SHELF_DEFINITIONS) {
+      const filtered =
+        shelf.id === 'recently-read'
+          ? filterBooksByQuery(recentlyReadBooks, appliedQuery)
+          : filterBooksByQuery(books, appliedQuery, shelf.id);
+      map[shelf.id] = sortBooksForShelf(filtered, shelfSortMap[shelf.id], progressMap);
+    }
+    return map;
+  }, [books, recentEntries, appliedQuery, shelfSortMap, progressMap]);
+
+  const totalMatchingBooks = useMemo(
+    () =>
+      visibleShelves.reduce(
+        (sum, shelf) => sum + filteredBooksByShelf[shelf.id].length,
+        0
+      ),
+    [visibleShelves, filteredBooksByShelf]
+  );
+
+  const bookmarkedItems = useMemo(
+    () => buildBookmarkedItemsList(books, bookmarksMap, ribbonsMap),
+    [books, bookmarksMap, ribbonsMap]
+  );
+
+  const bookmarkedIds = useMemo(() => {
+    const ids = getAllBookmarkedIds();
+    for (const item of bookmarkedItems) {
+      ids.add(item.book.id);
+    }
+    return ids;
+  }, [bookmarkedItems]);
+
+  const goalSummary = useMemo(
+    () => computeReadingGoalSummary(Object.values(progressMap), readingGoal),
+    [progressMap, readingGoal]
+  );
+
+  const timeLighting = useMemo(
+    () =>
+      computeTimeOfDayLighting(
+        localFractionalHour,
+        weatherMode,
+        atmosphereIntensity,
+        lampWarmth
+      ),
+    [localFractionalHour, weatherMode, atmosphereIntensity, lampWarmth]
+  );
+
+  const weatherProfile = useMemo(() => {
+    const base = getShelfWeatherProfile(Math.floor(localFractionalHour), weatherMode);
+    return {
+      ...base,
+      primaryRgb: timeLighting.hallPrimaryRgb,
+      secondaryRgb: timeLighting.hallSecondaryRgb,
+      lampRgb: timeLighting.shelfLampRgb,
+      particleRgb: timeLighting.particleRgb,
+    };
+  }, [localFractionalHour, weatherMode, timeLighting]);
+
+  const localTimeLabel = useMemo(
+    () => formatLocalTimeLabel(localFractionalHour),
+    [localFractionalHour]
+  );
+
+  const hallStyle = useMemo(() => {
+    return {
+      '--hall-primary-rgb': timeLighting.hallPrimaryRgb,
+      '--hall-secondary-rgb': timeLighting.hallSecondaryRgb,
+      '--shelf-lamp-rgb': timeLighting.shelfLampRgb,
+      '--shelf-lamp-opacity': String(timeLighting.shelfLampOpacity),
+      '--hall-opacity-top': String(timeLighting.hallOpacityTop),
+      '--hall-opacity-left': String(timeLighting.hallOpacityLeft),
+      '--hall-opacity-right': String(timeLighting.hallOpacityRight),
+      '--shelf-ambient-brightness': String(timeLighting.shelfAmbientBrightness),
+      '--shelf-warmth-rgb': timeLighting.shelfWarmthRgb,
+      '--shelf-warmth-alpha': String(timeLighting.shelfWarmthAlpha),
+    } as React.CSSProperties;
+  }, [timeLighting]);
+
+  const handleToggleAutoClockSync = useCallback(() => {
+    setLightingSync((prev) =>
+      saveLightingSyncPreferences(toggleClockSyncLighting(prev, localFractionalHour))
+    );
+  }, [localFractionalHour]);
+
+  const handleManualPhaseChange = useCallback((nextPhase: ShelfWeatherPhase) => {
+    const resolved = resolveShelfWeatherPhase(nextPhase);
+    setLightingSync(
+      saveLightingSyncPreferences({
+        autoClockSync: false,
+        manualPhase: resolved,
+        hasCustomManualPhase: true,
+      })
+    );
+  }, []);
+
+  const handleCycleWeatherMode = useCallback(() => {
+    setLightingSync((prev) => {
+      const currentMode = resolveWeatherModeFromSync(
+        prev.autoClockSync,
+        prev.manualPhase
+      );
+      const nextMode = getNextShelfWeatherMode(currentMode);
+      if (nextMode === 'auto') {
+        return saveLightingSyncPreferences({
+          autoClockSync: true,
+          manualPhase: prev.manualPhase,
+          hasCustomManualPhase: prev.hasCustomManualPhase,
+        });
+      }
+      return saveLightingSyncPreferences({
+        autoClockSync: false,
+        manualPhase: nextMode,
+        hasCustomManualPhase: true,
+      });
+    });
+  }, []);
+
+  return (
+    <div
+      ref={hallRef}
+      onMouseMove={handleHallMouseMove}
+      onMouseLeave={handleHallMouseLeave}
+      className="library-hall-bg relative flex min-h-screen flex-col text-slate-100"
+      style={hallStyle}
+      data-atmosphere-intensity={atmosphereIntensity}
+      data-weather-phase={weatherProfile.phase}
+      data-weather-mode={weatherMode}
+      data-clock-sync={lightingSync.autoClockSync ? 'on' : 'off'}
+      data-daylight-factor={timeLighting.daylightFactor}
+      data-warmth-factor={timeLighting.warmthFactor}
+    >
+      <ShelfAtmosphereParticles
+        weather={weatherProfile}
+        atmosphereIntensity={atmosphereIntensity}
+        lampWarmth={lampWarmth}
+      />
+
+      <Navbar
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        onOpenCollections={() => {
+          refreshMetadataMaps();
+          setShowCollectionsModal(true);
+        }}
+        collectionsCount={collections.length}
+        collectionsOpen={showCollectionsModal}
+        onOpenUpload={() => setShowUploadModal(true)}
+        onOpenGuide={() => setShowReadmeModal(true)}
+        customShelfTitles={shelfOrg.customShelfTitles}
+      />
+
+      <main className="relative z-10 flex-1 pb-16">
+        <WorkspaceBar
+          searchQuery={searchQuery}
+          onSearchChange={handleSearchChange}
+          onSearchSubmit={handleSearchSubmit}
+          onClearSearch={handleClearSearch}
+          activeSection={activeSection}
+          onSelectSection={setActiveSection}
+          totalVolumes={books.length}
+          isSearchingRemote={isSearchingRemote}
+          soundMuted={preferences.soundMuted}
+          onToggleSound={() => {
+            const nextMuted = !preferences.soundMuted;
+            syncAmbientAudio(preferences.audioEnvironment, nextMuted);
+            handleUpdatePreferences({
+              ...preferences,
+              soundMuted: nextMuted,
+            });
+          }}
+          audioEnvironment={resolveAudioEnvironment(preferences.audioEnvironment)}
+          onAudioEnvironmentChange={handleAudioEnvironmentChange}
+          shelfTexture={resolveShelfTexture(preferences.shelfTexture)}
+          onShelfTextureChange={handleShelfTextureChange}
+          lampWarmth={lampWarmth}
+          onToggleLamp={() => setLampWarmth((v) => !v)}
+          atmosphereIntensity={atmosphereIntensity}
+          onAtmosphereChange={handleAtmosphereChange}
+          weatherProfile={weatherProfile}
+          weatherMode={weatherMode}
+          autoClockSync={lightingSync.autoClockSync}
+          onToggleAutoClockSync={handleToggleAutoClockSync}
+          manualPhase={lightingSync.manualPhase}
+          onManualPhaseChange={handleManualPhaseChange}
+          localTimeLabel={localTimeLabel}
+          onCycleWeatherMode={handleCycleWeatherMode}
+          goalSummary={goalSummary}
+          onOpenReadingGoals={() => setShowGoalsModal(true)}
+          analyticsOpen={showAnalyticsDashboard}
+          onToggleAnalytics={() => {
+            setShowAnalyticsDashboard((prev) => {
+              const next = !prev;
+              if (next) refreshMetadataMaps();
+              return next;
+            });
+          }}
+          dailyLogs={dailyLogs}
+          progressRecords={Object.values(progressMap)}
+          onOpenGuide={() => setShowReadmeModal(true)}
+          quote={literaryQuote}
+          isLoadingQuote={isLoadingQuote}
+          onRefreshQuote={handleRefreshQuote}
+          customShelfTitles={shelfOrg.customShelfTitles}
+        />
+
+        {appliedQuery.trim() && (
+          <div className="mx-auto mb-5 max-w-[1380px] px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+              <span>
+                Showing <strong className="tabular-nums">{totalMatchingBooks}</strong> matching{' '}
+                {totalMatchingBooks === 1 ? 'volume' : 'volumes'} for &ldquo;{appliedQuery.trim()}&rdquo;
+              </span>
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="font-semibold text-amber-300 underline underline-offset-4 hover:text-amber-200"
+              >
+                Reset filter
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="mx-auto max-w-[1380px] space-y-10 px-4 pt-3 sm:px-6 lg:px-8">
+          {visibleShelves.map((shelf, index) => (
+            <LibraryShelf
+              key={shelf.id}
+              shelf={shelf}
+              displayTitle={resolveShelfTitle(shelf, shelfOrg.customShelfTitles)}
+              shelfIndex={index}
+              books={filteredBooksByShelf[shelf.id]}
+              progressMap={progressMap}
+              bookmarkedIds={bookmarkedIds}
+              sortBy={shelfSortMap[shelf.id]}
+              onSortChange={(nextSort) => handleShelfSortChange(shelf.id, nextSort)}
+              isLoading={isHydratingLive && shelf.id !== 'personal' && shelf.id !== 'recently-read'}
+              lampWarmth={lampWarmth}
+              shelfTexture={resolveShelfTexture(preferences.shelfTexture)}
+              draggedBookId={draggedBookId}
+              onDragStartBook={setDraggedBookId}
+              onDragEndBook={() => setDraggedBookId(null)}
+              onRenameShelf={handleRenameShelf}
+              onMoveBookToShelf={handleMoveBookToShelf}
+              onOpenBook={handleOpenBook}
+              onOpenUpload={() => setShowUploadModal(true)}
+            />
+          ))}
+        </div>
+      </main>
+
+      <footer className="border-t border-white/10 bg-[#080B13]/90 py-6">
+        <div className="mx-auto flex max-w-[1380px] flex-col items-start justify-between gap-3 px-4 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <p>
+            NexShelf Digital Library · Catalogs powered by Project Gutenberg, Open Library, Internet Archive, and Google Books.
+          </p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowReadmeModal(true)}
+              className="text-slate-300 underline-offset-4 hover:text-amber-300 hover:underline"
+            >
+              Architecture & Shortcuts
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUploadModal(true)}
+              className="text-slate-300 underline-offset-4 hover:text-amber-300 hover:underline"
+            >
+              Upload Local Book
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {activeBook && (
+        <BookReaderModal
+          book={activeBook}
+          initialPage={activeBookInitialPage}
+          preferences={preferences}
+          collections={collections}
+          onToggleBookInCollection={handleToggleBookInCollection}
+          onUpdatePreferences={handleUpdatePreferences}
+          onBookContentLoaded={handleBookContentLoaded}
+          onProgressChange={refreshMetadataMaps}
+          onDeletePersonalBook={handleDeletePersonalBook}
+          onClose={handleCloseReader}
+        />
+      )}
+
+      {showCollectionsModal && (
+        <CollectionsModal
+          collections={collections}
+          bookmarkedItems={bookmarkedItems}
+          onCreateCollection={handleCreateCollection}
+          onRenameCollection={handleRenameCollection}
+          onDeleteCollection={handleDeleteCollection}
+          onToggleBookInCollection={handleToggleBookInCollection}
+          onOpenBookAtPage={handleOpenBookAtPage}
+          onClose={() => setShowCollectionsModal(false)}
+        />
+      )}
+
+      {showUploadModal && (
+        <UploadModal
+          onAddBook={handleAddPersonalBook}
+          onClose={() => setShowUploadModal(false)}
+        />
+      )}
+
+      {showGoalsModal && (
+        <ReadingGoalsModal
+          goal={readingGoal}
+          progressMap={progressMap}
+          dailyLogs={dailyLogs}
+          books={books}
+          onSaveGoal={handleSaveGoal}
+          onClose={() => setShowGoalsModal(false)}
+        />
+      )}
+
+      {showReadmeModal && (
+        <ReadmeModal
+          onClose={() => setShowReadmeModal(false)}
+          onOpenShortcuts={() => {
+            setShowReadmeModal(false);
+            setShowShortcutsOverlay(true);
+          }}
+        />
+      )}
+
+      {showShortcutsOverlay && (
+        <KeyboardShortcutsOverlay onClose={() => setShowShortcutsOverlay(false)} />
+      )}
+    </div>
+  );
+}
