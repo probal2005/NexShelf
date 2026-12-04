@@ -214,6 +214,35 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
       aria-label="Library catalog search and controls"
       className="mx-auto library-container px-4 pt-6 pb-4 sm:px-6 lg:px-8"
     >
+      <figure
+        data-testid="literary-quote-bar"
+        className="relative mx-auto mb-5 max-w-3xl rounded-xl border border-amber-400/20 bg-slate-900/55 px-12 py-3 text-center"
+      >
+        <Quote className="absolute left-3 top-3.5 h-4 w-4 text-amber-300" aria-hidden="true" />
+        <blockquote
+          data-testid="literary-quote-text"
+          aria-live="polite"
+          className="font-reader text-[14px] leading-relaxed break-words italic text-slate-100"
+        >
+          {quote ? `“${quote.text}”` : 'Retrieving a literary passage from the open archive…'}
+        </blockquote>
+        {quote && (
+          <figcaption data-testid="literary-quote-author" className="mt-1 text-[13px] break-words text-amber-200">
+            — {quote.author}
+          </figcaption>
+        )}
+        <button
+          type="button"
+          onClick={onRefreshQuote}
+          disabled={isLoadingQuote}
+          data-testid="refresh-quote-btn"
+          aria-label="Fetch a new literary quote"
+          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md border border-white/10 bg-white/5 text-slate-300 hover:border-amber-400/40 hover:text-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-400"
+        >
+          <RefreshCw className={`h-4 w-4 ${isLoadingQuote ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+        </button>
+      </figure>
+
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
           Your Library
@@ -230,9 +259,9 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
         aria-labelledby="workspace-settings-title"
         onCancel={event => { event.preventDefault(); onCloseSettings(); }}
         onClick={event => { if (event.target === event.currentTarget) onCloseSettings(); }}
-        className="workspace-settings fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-[#101727] text-slate-100"
+        className="workspace-settings fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-5xl overflow-hidden rounded-2xl border border-amber-400/20 bg-[#101727] text-slate-100 shadow-2xl backdrop:bg-slate-950/70 sm:max-h-[calc(100dvh-3rem)]"
       >
-        <div className="flex h-full flex-col">
+        <div className="flex max-h-[inherit] flex-col">
           <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3.5 sm:px-8">
             <h2 id="workspace-settings-title" ref={settingsHeading} tabIndex={-1} className="font-display flex-1 text-lg text-amber-100 outline-none">
               NexShelf Settings
@@ -403,49 +432,6 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     >
                       <BarChart3 className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
                       {analyticsOpen ? 'Hide Analytics' : 'Reading Analytics'}
-                    </button>
-                  </div>
-                  <div
-                    data-testid="literary-quote-bar"
-                    className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-amber-500/20 bg-slate-900/55 px-3.5 py-2.5 backdrop-blur-sm"
-                  >
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <Quote
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400/85"
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0">
-                        <p
-                          data-testid="literary-quote-text"
-                          className="font-reader text-xs leading-relaxed italic text-slate-200 sm:text-[13px]"
-                        >
-                          {quote
-                            ? `“${quote.text}”`
-                            : 'Retrieving a literary passage from the open archive...'}
-                        </p>
-                        {quote && (
-                          <p
-                            data-testid="literary-quote-author"
-                            className="mt-0.5 text-[11px] font-medium text-amber-300/90"
-                          >
-                            — {quote.author}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onRefreshQuote}
-                      disabled={isLoadingQuote}
-                      data-testid="refresh-quote-btn"
-                      aria-label="Fetch a new literary quote"
-                      title="Fetch a new literary quote"
-                      className="mt-0.5 shrink-0 rounded-md border border-white/10 bg-white/5 p-1.5 text-slate-300 transition-colors hover:border-amber-400/40 hover:bg-amber-500/10 hover:text-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-400"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${isLoadingQuote ? 'animate-spin text-amber-300' : ''}`}
-                        aria-hidden="true"
-                      />
                     </button>
                   </div>
                 </section>
