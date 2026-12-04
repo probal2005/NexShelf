@@ -330,11 +330,10 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
                   type="submit"
                   disabled={!newName.trim()}
                   data-testid="create-collection-submit"
-                  aria-label="Create collection folder"
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Add</span>
+                  <span>Add folder</span>
                 </button>
               </div>
             </form>
