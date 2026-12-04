@@ -1,3 +1,4 @@
+import { NexShelfLogo } from './NexShelfLogo';
 import React, { useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, StickyNote } from 'lucide-react';
 import type {
@@ -163,12 +164,18 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
     }
 
     const pageNote = pageNotes[page.pageNumber];
+    const cornerMark = (
+      <span data-testid="book-page-mark" className="pointer-events-none absolute right-2 top-1.5 z-10 rounded bg-slate-950/90 p-1 shadow-sm">
+        <NexShelfLogo className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+      </span>
+    );
 
     if (page.kind === 'frontispiece') {
       return (
         <div
-          className={`relative flex h-full flex-col items-center gap-3 overflow-y-auto p-4 text-center sm:p-6 ${theme.surface} ${theme.text}`}
+          className={`reader-frontispiece relative flex h-full flex-col items-center gap-3 overflow-y-auto p-4 text-center sm:p-6 ${theme.surface} ${theme.text}`}
         >
+          {cornerMark}
           {pageNote && (
             <button
               type="button"
@@ -176,13 +183,13 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
               data-testid={`page-note-marker-${page.pageNumber}`}
               aria-label={`View or edit note on page ${page.pageNumber}: ${pageNote.text}`}
               title={pageNote.text}
-              className="absolute top-0 right-6 z-20 inline-flex items-center gap-1 rounded-b-md border border-t-0 border-amber-600/45 bg-amber-400 px-2 py-1 text-[10px] font-bold tracking-wide text-slate-950 shadow-sm transition-transform hover:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-amber-500"
+              className="absolute top-0 right-11 z-20 inline-flex items-center gap-1 rounded-b-md border border-t-0 border-amber-600/45 bg-amber-400 px-2 py-1 text-[10px] font-bold tracking-wide text-slate-950 shadow-sm transition-transform hover:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-amber-500"
             >
               <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>Note</span>
             </button>
           )}
-          <div className="w-full">
+          <div className="w-full px-6">
             <p className={`text-[11px] font-medium tracking-widest uppercase ${theme.muted}`}>
               {book.source}
               {book.year ? ` · ${book.year}` : ''}
@@ -238,11 +245,13 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
 
     return (
       <div
-        className={`relative flex h-full min-h-0 flex-col justify-between px-5 py-3 sm:px-9 sm:py-5 ${theme.surface} ${theme.text}`}
+        className={`reader-stamped-page relative flex h-full min-h-0 flex-col justify-between px-5 py-3 sm:px-9 sm:py-5 ${theme.surface} ${theme.text}`}
       >
+        {cornerMark}
+
         {/* Running header */}
         <div
-          className={`reader-page-running-header flex items-center justify-between gap-2 border-b pb-2.5 text-[11px] tracking-wider uppercase select-none ${theme.border} ${theme.muted}`}
+          className={`reader-page-running-header flex items-center justify-between gap-2 border-b pb-2.5 pr-6 sm:pr-1 text-[11px] tracking-wider uppercase select-none ${theme.border} ${theme.muted}`}
         >
           <span className="min-w-0 truncate font-medium">
             {side === 'left' ? book.title : page.chapterTitle}

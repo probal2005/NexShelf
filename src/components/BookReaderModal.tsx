@@ -1,3 +1,4 @@
+import { NexShelfLogo } from './NexShelfLogo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
@@ -732,7 +733,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
         if (dictionarySession) closeDictionary();
       }}
       style={{ backgroundColor: environmentPreset.backdropColor }}
-      className="reader-dialog fixed inset-0 z-50 flex h-dvh flex-col overflow-clip backdrop-blur-md transition-[background-color] duration-700"
+      className="reader-dialog nexshelf-watermark fixed inset-0 z-50 flex h-dvh flex-col overflow-clip backdrop-blur-md transition-[background-color] duration-700"
     >
       {/* Environment Ambient Color Wash */}
       <div
@@ -763,6 +764,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
               <span className="hidden sm:inline">Contents</span>
             </button>
 
+            <NexShelfLogo className="h-6 w-6 shrink-0" />
             <div className="min-w-0">
               <h2 className="font-display truncate text-sm font-semibold text-slate-100 sm:text-base">
                 {book.title}

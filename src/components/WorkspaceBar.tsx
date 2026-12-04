@@ -1,3 +1,4 @@
+import { NexShelfLogo } from './NexShelfLogo';
 import React from 'react';
 import { exportLibraryBackup, importLibraryBackup } from '../services/storageService';
 import {
@@ -258,10 +259,11 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
         aria-labelledby="workspace-settings-title"
         onCancel={event => { event.preventDefault(); onCloseSettings(); }}
         onClick={event => { if (event.target === event.currentTarget) onCloseSettings(); }}
-        className="workspace-settings fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-5xl overflow-hidden rounded-2xl border border-amber-400/20 bg-[#101727] text-slate-100 shadow-2xl backdrop:bg-slate-950/70 sm:max-h-[calc(100dvh-3rem)]"
+        className="workspace-settings nexshelf-watermark fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-5xl overflow-hidden rounded-2xl border border-amber-400/20 bg-[#101727] text-slate-100 shadow-2xl backdrop:bg-slate-950/70 sm:max-h-[calc(100dvh-3rem)]"
       >
         <div className="flex max-h-[inherit] flex-col">
           <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3.5 sm:px-8">
+            <NexShelfLogo className="h-7 w-7 shrink-0" />
             <h2 id="workspace-settings-title" ref={settingsHeading} tabIndex={-1} className="font-display flex-1 text-lg text-amber-100 outline-none">
               NexShelf Settings
             </h2>

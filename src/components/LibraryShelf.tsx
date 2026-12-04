@@ -374,6 +374,8 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
               className="shelf-warmth-wash pointer-events-none absolute inset-0 z-[1]"
             />
 
+            <div aria-hidden="true" className="nexshelf-shelf-watermark pointer-events-none absolute inset-0 z-[2]" />
+
             {/* Top-down ambient reading lamp illumination */}
             <div
               aria-hidden="true"

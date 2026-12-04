@@ -395,3 +395,45 @@
     }
   }
 }
+
+.nexshelf-watermark::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  background: url('/nexshelf-mark.webp') center / min(48vw, 26rem) auto no-repeat;
+  opacity: 0.055;
+}
+
+.nexshelf-hall-watermark::before {
+  background-size: clamp(12rem, 27vw, 20rem) auto;
+  background-position: center 8rem;
+  background-repeat: repeat-y;
+}
+
+.nexshelf-shelf-watermark {
+  background: url('/nexshelf-mark.webp') right 5% center / auto 66% no-repeat;
+  opacity: 0.09;
+}
+
+@media (max-height: 520px) {
+  .reader-stamped-page {
+    padding-top: 2rem;
+  }
+}
+
+.reader-stamped-page,
+.reader-frontispiece {
+  isolation: isolate;
+}
+
+.reader-stamped-page::before,
+.reader-frontispiece::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  pointer-events: none;
+  background: url('/nexshelf-mark.webp') center / min(56%, 14rem) auto no-repeat;
+  opacity: 0.055;
+}

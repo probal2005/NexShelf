@@ -1,3 +1,4 @@
+import { NexShelfLogo } from './NexShelfLogo';
 import React, { useRef } from 'react';
 import type { Book, ReadingProgress } from '../types/library';
 import { computeSpineGeometry, extractAuthorSurname } from '../utils/bookHelpers';
@@ -114,6 +115,9 @@ export const BookSpine: React.FC<BookSpineProps> = ({
 
         {/* Top raised spine bands */}
         <div className="flex w-full flex-col gap-1 px-0.5" aria-hidden="true">
+          <span data-testid="book-spine-mark" className="mr-1.5 self-end rounded-sm bg-slate-950/75 p-0.5">
+            <NexShelfLogo className="h-3.5 w-3.5" />
+          </span>
           <span
             className="block h-[2px] w-full opacity-75"
             style={{ backgroundColor: accentColor }}

@@ -1,3 +1,4 @@
+import { NexShelfLogo } from './components/NexShelfLogo';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AudioEnvironment,
@@ -838,7 +839,7 @@ export default function App() {
       ref={hallRef}
       onMouseMove={handleHallMouseMove}
       onMouseLeave={handleHallMouseLeave}
-      className="library-hall-bg relative flex min-h-screen flex-col text-slate-100"
+      className="library-hall-bg nexshelf-watermark nexshelf-hall-watermark relative flex min-h-screen flex-col text-slate-100"
       style={hallStyle}
       data-atmosphere-intensity={atmosphereIntensity}
       data-weather-phase={weatherProfile.phase}
@@ -978,8 +979,9 @@ export default function App() {
 
       <footer className="border-t border-white/10 bg-[#080B13]/90 py-6">
         <div className="mx-auto flex library-container flex-col items-start justify-between gap-3 px-4 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <p>
-            NexShelf Digital Library · Catalogs powered by Project Gutenberg, Open Library, Internet Archive, and Google Books.
+          <p className="flex items-center gap-2">
+            <NexShelfLogo className="h-6 w-6 shrink-0" />
+            <span>NexShelf Digital Library · Catalogs powered by Project Gutenberg, Open Library, Internet Archive, and Google Books.</span>
           </p>
         </div>
       </footer>
