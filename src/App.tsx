@@ -917,6 +917,12 @@ export default function App() {
           dailyLogs={dailyLogs}
           progressRecords={Object.values(progressMap)}
           onOpenGuide={() => setShowReadmeModal(true)}
+          onLibraryRestored={async () => {
+            const restored = await loadPersonalBooks();
+            setBooks(previous => applyShelfOrganization(mergeUniqueBooks(previous, restored), shelfOverridesRef.current));
+            refreshMetadataMaps();
+          }}
+          onOpenShortcuts={() => setShowShortcutsOverlay(true)}
           settingsOpen={settingsOpen}
           onCloseSettings={() => setSettingsOpen(false)}
           quote={literaryQuote}
@@ -1034,11 +1040,6 @@ export default function App() {
 
         {showReadmeModal && (
           <ReadmeModal
-            onLibraryRestored={async () => {
-              const restored = await loadPersonalBooks();
-              setBooks(previous => applyShelfOrganization(mergeUniqueBooks(previous, restored), shelfOverridesRef.current));
-              refreshMetadataMaps();
-            }}
             onClose={() => setShowReadmeModal(false)}
             onOpenShortcuts={() => {
               setShowReadmeModal(false);

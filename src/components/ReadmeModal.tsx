@@ -1,9 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { exportLibraryBackup, importLibraryBackup } from '../services/storageService';
+import React, { useEffect } from 'react';
 import { BookOpen, Database, Globe, Keyboard, Volume2, X } from 'lucide-react';
 
 interface ReadmeModalProps {
-  onLibraryRestored: () => Promise<void>;
   onClose: () => void;
   onOpenShortcuts: () => void;
 }
@@ -11,11 +9,7 @@ interface ReadmeModalProps {
 export const ReadmeModal: React.FC<ReadmeModalProps> = ({
   onClose,
   onOpenShortcuts,
-  onLibraryRestored,
 }) => {
-  const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(false);
-
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -54,48 +48,6 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
         </div>
 
         <div className="mt-5 space-y-5 text-sm leading-relaxed text-slate-300">
-          <section className="rounded-xl border border-white/10 p-4">
-            <h3 className="font-semibold text-white">Library backup</h3>
-            <p className="my-2">Save your personal books, reading progress, notes, and bookmarks to a file. Restore merges the backup with this library.</p>
-            <div className="flex flex-wrap gap-3">
-              <button type="button" disabled={busy} className="rounded border px-3 py-1" onClick={async () => {
-                setBusy(true);
-                try {
-                  const url = URL.createObjectURL(new Blob([await exportLibraryBackup()], { type: 'application/json' }));
-                  const link = document.createElement('a');
-                  link.href = url;
-                  link.download = 'nexshelf-backup.json';
-                  link.click();
-                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  setStatus('Backup downloaded.');
-                } catch {
-                  setStatus('Could not create a backup.');
-                } finally {
-                  setBusy(false);
-                }
-              }}>Download backup</button>
-              <label className="rounded border px-3 py-1 focus-within:outline">
-                Restore backup
-                <input className="sr-only" type="file" accept=".json,application/json" disabled={busy} onChange={async event => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = '';
-                  if (!file) return;
-                  setBusy(true);
-                  try {
-                    await importLibraryBackup(file);
-                    await onLibraryRestored();
-                    setStatus('Library backup restored.');
-                  } catch (error) {
-                    setStatus(error instanceof Error ? error.message : 'Could not restore the backup.');
-                  } finally {
-                    setBusy(false);
-                  }
-                }} />
-              </label>
-            </div>
-            {status && <p role="status" className="mt-2">{status}</p>}
-          </section>
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-white/10 bg-slate-950/55 p-4">
               <div className="flex items-center gap-2 text-amber-400">

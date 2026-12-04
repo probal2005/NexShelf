@@ -1,4 +1,5 @@
 import React from 'react';
+import { exportLibraryBackup, importLibraryBackup } from '../services/storageService';
 import {
   BarChart3,
   BookOpen,
@@ -6,9 +7,6 @@ import {
   CloudRain,
   Coffee,
   Flame,
-  FolderOpen,
-  ChevronLeft,
-  ChevronRight,
   CircleHelp,
   Headphones,
   Image as ImageIcon,
@@ -85,6 +83,8 @@ interface WorkspaceBarProps {
   dailyLogs: DailyReadingLog[];
   progressRecords: ReadingProgress[];
   onOpenGuide: () => void;
+  onOpenShortcuts: () => void;
+  onLibraryRestored: () => Promise<void>;
   quote: LiteraryQuote | null;
   isLoadingQuote: boolean;
   onRefreshQuote: () => void;
@@ -109,15 +109,6 @@ const AUDIO_ENV_ICONS: Record<AudioEnvironment, React.ComponentType<{ className?
   fireplace: Flame,
   'night-study': Moon,
 };
-
-const SETTINGS_FOLDERS = [
-  { id: 'appearance', label: 'Appearance', description: 'Shelf texture, atmosphere and lighting', icon: Lightbulb },
-  { id: 'audio', label: 'Audio', description: 'Page sounds and background audio', icon: Headphones },
-  { id: 'reading', label: 'Reading', description: 'Goals, analytics and literary quotes', icon: BookOpen },
-  { id: 'data', label: 'Data & Help', description: 'Library backup, guide and shortcuts', icon: CircleHelp },
-] as const;
-
-type SettingsFolder = 'root' | (typeof SETTINGS_FOLDERS)[number]['id'];
 
 const settingsButtonClass = 'inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-left text-sm font-medium text-slate-100 hover:border-amber-300/40 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-amber-300 aria-pressed:border-amber-300/45 aria-pressed:text-amber-200';
 const settingsSelectClass = 'min-h-10 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-2 focus-visible:outline-amber-300';
@@ -156,6 +147,8 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   dailyLogs,
   progressRecords,
   onOpenGuide,
+  onOpenShortcuts,
+  onLibraryRestored,
   quote,
   isLoadingQuote,
   onRefreshQuote,
@@ -166,7 +159,8 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   const settingsDialog = React.useRef<HTMLDialogElement>(null);
   const settingsHeading = React.useRef<HTMLHeadingElement>(null);
   const analyticsRegion = React.useRef<HTMLDivElement>(null);
-  const [folder, setFolder] = React.useState<SettingsFolder>('root');
+  const [status, setStatus] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
 
   React.useLayoutEffect(() => {
     const dialog = settingsDialog.current;
@@ -177,15 +171,10 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
 
   React.useLayoutEffect(() => {
     if (settingsOpen) settingsHeading.current?.focus();
-  }, [folder, settingsOpen]);
-
-  const closeSettings = () => {
-    setFolder('root');
-    onCloseSettings();
-  };
+  }, [settingsOpen]);
 
   const openFromSettings = (open: () => void) => {
-    closeSettings();
+    onCloseSettings();
     open();
   };
 
@@ -220,8 +209,6 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
     },
   ];
 
-  const selectedFolder = SETTINGS_FOLDERS.find(item => item.id === folder);
-
   return (
     <section
       aria-label="Library catalog search and controls"
@@ -241,44 +228,24 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
         id="workspace-settings"
         ref={settingsDialog}
         aria-labelledby="workspace-settings-title"
-        onCancel={event => { event.preventDefault(); closeSettings(); }}
-        onClick={event => { if (event.target === event.currentTarget) closeSettings(); }}
-        className="workspace-settings fixed inset-x-0 top-auto bottom-0 m-0 max-h-[90dvh] w-full max-w-none overflow-hidden rounded-t-2xl border border-amber-300/25 bg-[#101727] text-slate-100 shadow-2xl backdrop:bg-slate-950/70 sm:inset-x-3 sm:top-20 sm:bottom-auto sm:mx-auto sm:max-h-[calc(100dvh-6rem)] sm:max-w-xl sm:rounded-2xl"
+        onCancel={event => { event.preventDefault(); onCloseSettings(); }}
+        onClick={event => { if (event.target === event.currentTarget) onCloseSettings(); }}
+        className="workspace-settings fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-[#101727] text-slate-100"
       >
-        <div className="flex max-h-[inherit] flex-col">
-          <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3.5 sm:px-6">
-            {folder !== 'root' && (
-              <button type="button" onClick={() => setFolder('root')} aria-label="Back to settings folders" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 hover:bg-white/10">
-                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-              </button>
-            )}
+        <div className="flex h-full flex-col">
+          <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3.5 sm:px-8">
             <h2 id="workspace-settings-title" ref={settingsHeading} tabIndex={-1} className="font-display flex-1 text-lg text-amber-100 outline-none">
-              {selectedFolder?.label ?? 'NexShelf Settings'}
+              NexShelf Settings
             </h2>
-            <button type="button" onClick={closeSettings} aria-label="Close settings" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 hover:bg-white/10">
+            <button type="button" onClick={onCloseSettings} aria-label="Close settings" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 hover:bg-white/10">
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </header>
 
-          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6" key={folder}>
-            {folder === 'root' && (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {SETTINGS_FOLDERS.map(({ id, label, description, icon: Icon }) => (
-                  <button type="button" key={id} onClick={() => setFolder(id)} className="flex min-h-20 items-center gap-3 rounded-xl border border-white/10 bg-slate-950/45 p-3 text-left transition-colors hover:border-amber-300/40 hover:bg-amber-300/10 focus-visible:outline-2 focus-visible:outline-amber-300">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-300">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-slate-100">{label}</span>
-                      <span className="mt-0.5 block text-xs leading-relaxed text-slate-400">{description}</span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            )}
-            {folder === 'appearance' && (
-              <div className="space-y-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="library-container mx-auto grid gap-5 px-4 py-5 md:grid-cols-2 sm:px-8">
+              <section aria-labelledby="settings-appearance" className="min-w-0 self-start space-y-4 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
+                <h3 id="settings-appearance" className="flex items-center gap-2 text-lg font-semibold"><Lightbulb className="h-5 w-5 text-amber-300" aria-hidden="true" /> Appearance</h3>
                 <div
                   data-testid="shelf-texture-control"
                   data-shelf-texture={activeShelfTexture}
@@ -354,146 +321,181 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                   <p className="text-xs text-slate-400">
                     {weatherProfile.kelvinLabel} · {autoClockSync ? (localTimeLabel ? `Local time ${localTimeLabel}` : 'Clock sync active') : 'Manual lighting'}
                   </p>
-                  {!autoClockSync && (
-                    <label data-testid="manual-lighting-control" className="block space-y-1.5 text-sm">
-                      <span className="font-medium">Manual Library Lighting</span>
-                      <select
-                        data-testid="manual-lighting-select"
-                        value={manualPhase}
-                        onChange={event => onManualPhaseChange(resolveShelfWeatherPhase(event.target.value))}
-                        className={settingsSelectClass}
-                      >
-                        {SHELF_WEATHER_PHASE_LIST.map(preset => (
-                          <option key={preset.phase} value={preset.phase}>{preset.label}</option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {folder === 'audio' && (
-              <div className="space-y-4">
-                <button
-                  type="button"
-                  onClick={onToggleSound}
-                  aria-pressed={!soundMuted}
-                  aria-label={soundMuted ? 'Unmute page-flip and ambient audio' : 'Mute page-flip and ambient audio'}
-                  className={settingsButtonClass}
-                >
-                  {soundMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
-                  {soundMuted ? 'Audio Off' : 'Audio On'}
-                </button>
-                <div
-                  data-testid="audio-environment-control"
-                  data-audio-environment={activeAudioEnv}
-                  data-ambient-active={ambientActive ? 'true' : 'false'}
-                  className="space-y-1.5"
-                >
-                  <label htmlFor="audio-environment-select" className="flex items-center gap-2 text-sm font-semibold">
-                    <AudioEnvIcon className="h-4 w-4 text-amber-300" aria-hidden="true" />
-                    Audio Environment
+                  <label data-testid="manual-lighting-control" className="block space-y-1.5 text-sm">
+                    <span className="font-medium">Manual Library Lighting</span>
+                    <select
+                      data-testid="manual-lighting-select"
+                      disabled={autoClockSync}
+                      value={manualPhase}
+                      onChange={event => onManualPhaseChange(resolveShelfWeatherPhase(event.target.value))}
+                      className={`${settingsSelectClass} disabled:opacity-50`}
+                    >
+                      {SHELF_WEATHER_PHASE_LIST.map(preset => (
+                        <option key={preset.phase} value={preset.phase}>{preset.label}</option>
+                      ))}
+                    </select>
                   </label>
-                  <select
-                    id="audio-environment-select"
-                    data-testid="audio-environment-select"
-                    value={activeAudioEnv}
-                    onChange={event => onAudioEnvironmentChange(resolveAudioEnvironment(event.target.value))}
-                    className={settingsSelectClass}
-                  >
-                    {AUDIO_ENVIRONMENT_LIST.map(preset => (
-                      <option key={preset.id} value={preset.id}>{preset.label}</option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-slate-400">
-                    {soundMuted && activeAudioEnv !== 'library-silence'
-                      ? `${activeAudioPreset.label} is paused while audio is off.`
-                      : activeAudioPreset.description}
-                  </p>
                 </div>
-              </div>
-            )}
-
-            {folder === 'reading' && (
-              <>
-                <div className="flex flex-wrap gap-2">
+              </section>
+              <div className="min-w-0 space-y-5">
+                <section aria-labelledby="settings-audio" className="space-y-4 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
+                  <h3 id="settings-audio" className="flex items-center gap-2 text-lg font-semibold"><Headphones className="h-5 w-5 text-amber-300" aria-hidden="true" /> Audio</h3>
                   <button
                     type="button"
-                    onClick={() => openFromSettings(onOpenReadingGoals)}
-                    aria-label={`Reading Goals: ${goalSummary.pagesRead} of ${goalSummary.targetPages} pages`}
+                    onClick={onToggleSound}
+                    aria-pressed={!soundMuted}
+                    aria-label={soundMuted ? 'Unmute page-flip and ambient audio' : 'Mute page-flip and ambient audio'}
                     className={settingsButtonClass}
                   >
-                    <BookOpen className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                    Reading Goals
-                    <span className="tabular-nums text-amber-200">{goalSummary.pagesRead}/{goalSummary.targetPages}p</span>
+                    {soundMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+                    {soundMuted ? 'Audio Off' : 'Audio On'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      openFromSettings(onToggleAnalytics);
-                      if (!analyticsOpen) requestAnimationFrame(() => analyticsRegion.current?.scrollIntoView({ block: 'start' }));
-                    }}
-                    data-testid="workspace-analytics-toggle"
-                    aria-expanded={analyticsOpen}
-                    className={settingsButtonClass}
+                  <div
+                    data-testid="audio-environment-control"
+                    data-audio-environment={activeAudioEnv}
+                    data-ambient-active={ambientActive ? 'true' : 'false'}
+                    className="space-y-1.5"
                   >
-                    <BarChart3 className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                    {analyticsOpen ? 'Hide Analytics' : 'Reading Analytics'}
-                  </button>
-                </div>
-                <div
-                  data-testid="literary-quote-bar"
-                  className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-amber-500/20 bg-slate-900/55 px-3.5 py-2.5 backdrop-blur-sm"
-                >
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    <Quote
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400/85"
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0">
-                      <p
-                        data-testid="literary-quote-text"
-                        className="font-reader text-xs leading-relaxed italic text-slate-200 sm:text-[13px]"
-                      >
-                        {quote
-                          ? `“${quote.text}”`
-                          : 'Retrieving a literary passage from the open archive...'}
-                      </p>
-                      {quote && (
-                        <p
-                          data-testid="literary-quote-author"
-                          className="mt-0.5 text-[11px] font-medium text-amber-300/90"
-                        >
-                          — {quote.author}
-                        </p>
-                      )}
-                    </div>
+                    <label htmlFor="audio-environment-select" className="flex items-center gap-2 text-sm font-semibold">
+                      <AudioEnvIcon className="h-4 w-4 text-amber-300" aria-hidden="true" />
+                      Audio Environment
+                    </label>
+                    <select
+                      id="audio-environment-select"
+                      data-testid="audio-environment-select"
+                      value={activeAudioEnv}
+                      onChange={event => onAudioEnvironmentChange(resolveAudioEnvironment(event.target.value))}
+                      className={settingsSelectClass}
+                    >
+                      {AUDIO_ENVIRONMENT_LIST.map(preset => (
+                        <option key={preset.id} value={preset.id}>{preset.label}</option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-slate-400">
+                      {soundMuted && activeAudioEnv !== 'library-silence'
+                        ? `${activeAudioPreset.label} is paused while audio is off.`
+                        : activeAudioPreset.description}
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onRefreshQuote}
-                    disabled={isLoadingQuote}
-                    data-testid="refresh-quote-btn"
-                    aria-label="Fetch a new literary quote"
-                    title="Fetch a new literary quote"
-                    className="mt-0.5 shrink-0 rounded-md border border-white/10 bg-white/5 p-1.5 text-slate-300 transition-colors hover:border-amber-400/40 hover:bg-amber-500/10 hover:text-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-400"
+                </section>
+                <section aria-labelledby="settings-reading" className="space-y-4 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
+                  <h3 id="settings-reading" className="flex items-center gap-2 text-lg font-semibold"><BookOpen className="h-5 w-5 text-amber-300" aria-hidden="true" /> Reading</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openFromSettings(onOpenReadingGoals)}
+                      aria-label={`Reading Goals: ${goalSummary.pagesRead} of ${goalSummary.targetPages} pages`}
+                      className={settingsButtonClass}
+                    >
+                      <BookOpen className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                      Reading Goals
+                      <span className="tabular-nums text-amber-200">{goalSummary.pagesRead}/{goalSummary.targetPages}p</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openFromSettings(onToggleAnalytics);
+                        if (!analyticsOpen) requestAnimationFrame(() => analyticsRegion.current?.scrollIntoView({ block: 'start' }));
+                      }}
+                      data-testid="workspace-analytics-toggle"
+                      aria-expanded={analyticsOpen}
+                      className={settingsButtonClass}
+                    >
+                      <BarChart3 className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                      {analyticsOpen ? 'Hide Analytics' : 'Reading Analytics'}
+                    </button>
+                  </div>
+                  <div
+                    data-testid="literary-quote-bar"
+                    className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-amber-500/20 bg-slate-900/55 px-3.5 py-2.5 backdrop-blur-sm"
                   >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${isLoadingQuote ? 'animate-spin text-amber-300' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-              </>
-            )}
-            {folder === 'data' && (
-              <button type="button" onClick={() => openFromSettings(onOpenGuide)} className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-slate-950/45 p-4 text-left text-sm hover:border-amber-400/45 hover:bg-amber-400/10 focus-visible:outline-2 focus-visible:outline-amber-300">
-                <FolderOpen className="h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
-                Guide, backup and restore
-                <ChevronRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
-              </button>
-            )}
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <Quote
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400/85"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p
+                          data-testid="literary-quote-text"
+                          className="font-reader text-xs leading-relaxed italic text-slate-200 sm:text-[13px]"
+                        >
+                          {quote
+                            ? `“${quote.text}”`
+                            : 'Retrieving a literary passage from the open archive...'}
+                        </p>
+                        {quote && (
+                          <p
+                            data-testid="literary-quote-author"
+                            className="mt-0.5 text-[11px] font-medium text-amber-300/90"
+                          >
+                            — {quote.author}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onRefreshQuote}
+                      disabled={isLoadingQuote}
+                      data-testid="refresh-quote-btn"
+                      aria-label="Fetch a new literary quote"
+                      title="Fetch a new literary quote"
+                      className="mt-0.5 shrink-0 rounded-md border border-white/10 bg-white/5 p-1.5 text-slate-300 transition-colors hover:border-amber-400/40 hover:bg-amber-500/10 hover:text-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-400"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${isLoadingQuote ? 'animate-spin text-amber-300' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                </section>
+                <section aria-labelledby="settings-data" className="space-y-3 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
+                  <h3 id="settings-data" className="flex items-center gap-2 text-lg font-semibold"><CircleHelp className="h-5 w-5 text-amber-300" aria-hidden="true" /> Data &amp; Help</h3>
+                  <p className="text-sm text-slate-300">Save your personal books, reading progress, notes, and bookmarks to a file. Restore merges the backup with this library.</p>
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" disabled={busy} className={settingsButtonClass} onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const url = URL.createObjectURL(new Blob([await exportLibraryBackup()], { type: 'application/json' }));
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = 'nexshelf-backup.json';
+                        link.click();
+                        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        setStatus('Backup downloaded.');
+                      } catch {
+                        setStatus('Could not create a backup.');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}>Download backup</button>
+                    <label className={`${settingsButtonClass} cursor-pointer focus-within:outline focus-within:outline-amber-300`}>
+                      Restore backup
+                      <input className="sr-only" type="file" accept=".json,application/json" disabled={busy} onChange={async event => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = '';
+                        if (!file) return;
+                        setBusy(true);
+                        try {
+                          await importLibraryBackup(file);
+                          await onLibraryRestored();
+                          setStatus('Library backup restored.');
+                        } catch (error) {
+                          setStatus(error instanceof Error ? error.message : 'Could not restore the backup.');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }} />
+                    </label>
+                  </div>
+                  {status && <p role="status" className="text-sm text-amber-100">{status}</p>}
+                  <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                    <button type="button" onClick={() => openFromSettings(onOpenGuide)} className={settingsButtonClass}>Library Guide</button>
+                    <button type="button" onClick={() => openFromSettings(onOpenShortcuts)} className={settingsButtonClass}>Keyboard Shortcuts</button>
+                  </div>
+                </section>
+              </div>
+            </div>
           </div>
         </div>
       </dialog>
