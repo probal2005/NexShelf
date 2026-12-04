@@ -1,3 +1,4 @@
+import { useModalFocus } from '../utils/useModalFocus';
 import { NexShelfLogo } from './NexShelfLogo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -88,7 +89,7 @@ interface BookReaderModalProps {
   collections?: ReadingCollection[];
   onToggleBookInCollection?: (collectionId: string, bookId: string) => void;
   onUpdatePreferences: (next: ReaderPreferences) => void;
-  onBookContentLoaded: (bookId: string, fullText: string) => void;
+  onBookContentLoaded: (book: Book, fullText: string) => Promise<void>;
   onProgressChange?: () => void;
   onDeletePersonalBook?: (bookId: string) => Promise<void>;
   onClose: () => void;
@@ -106,6 +107,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   onDeletePersonalBook,
   onClose,
 }) => {
+  const modalRef = useModalFocus();
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 900 : false
   );
@@ -173,11 +175,17 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     [book.content, book.title]
   );
 
+  const previewEdition = Boolean(book.textUrl && !book.isFullTextLoaded);
+  const positionId = previewEdition ? `${book.id}-preview-edition` : book.id;
   const [pageIndex, setPageIndex] = useState<number>(() => {
     if (typeof initialPage === 'number' && Number.isFinite(initialPage)) {
       return clampPageIndex(initialPage, paginated.pages.length, isMobile);
     }
-    const saved = getBookProgress(book.id);
+    const legacy = getBookProgress(book.id);
+    const saved = previewEdition
+      ? getBookProgress(positionId) ?? (legacy?.totalPages === paginated.pages.length ? legacy : null)
+      : (!book.isFullTextLoaded || book.isPersonal || !book.textUrl ||
+          legacy?.totalPages === paginated.pages.length ? legacy : null);
     if (!saved) return 0;
     return clampPageIndex(saved.pageIndex, paginated.pages.length, isMobile);
   });
@@ -225,9 +233,9 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
 
   // Persist reading progress
   useEffect(() => {
-    saveBookProgress(book.id, pageIndex, paginated.pages.length);
+    saveBookProgress(positionId, pageIndex, paginated.pages.length);
     onProgressChange?.();
-  }, [book.id, pageIndex, paginated.pages.length, onProgressChange]);
+  }, [positionId, pageIndex, paginated.pages.length, onProgressChange]);
 
   // Load saved silk bookmark ribbon state from IndexedDB for this book
   useEffect(() => {
@@ -642,8 +650,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
 
     try {
       const text = await fetchRemoteBookText(book.textUrl);
-      onBookContentLoaded(book.id, text);
-      setFetchNotice('Full text loaded.');
+      await onBookContentLoaded(book, text);
     } catch (error) {
       setFetchNotice(error instanceof Error ? error.message : 'Could not load text. Showing the offline edition.');
     } finally {
@@ -724,6 +731,8 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
 
   return (
     <div
+      ref={modalRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Reading ${book.title}`}
@@ -786,6 +795,9 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
 
           {/* Reader Controls */}
           <div className="reader-toolbar-controls flex min-w-0 flex-wrap items-center gap-1.5">
+            {book.textUrl && book.isFullTextLoaded && (
+              <span className="rounded-lg border border-emerald-400/20 bg-emerald-400/10 px-2 py-1 text-xs text-emerald-200">Saved offline</span>
+            )}
             {book.textUrl && !book.isFullTextLoaded && (
               <button
                 type="button"
@@ -1045,6 +1057,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
                 type="button"
                 disabled={deletingBook}
                 onClick={async () => {
+                  if (!window.confirm(`Remove “${book.title}” from your library?`)) return;
                   setDeletingBook(true);
                   try {
                     await onDeletePersonalBook(book.id);

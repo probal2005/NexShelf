@@ -55,7 +55,7 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
                 <h3 className="font-semibold text-slate-100">Live Public Archives</h3>
               </div>
               <p className="mt-2 text-xs text-slate-300">
-                Catalog shelves hydrate in parallel from Project Gutenberg (Gutendex), Open Library, Internet Archive full-text streams, and Google Books discovery &amp; previews, paired with built-in offline editions.
+                Catalog shelves hydrate in parallel from Project Gutenberg (Gutendex), Open Library, Internet Archive full-text streams, and Google Books discovery &amp; previews, paired with built-in sample editions. Open the library online once to prepare offline access. Personal books and previously downloaded full editions remain available on this browser.
               </p>
             </div>
 

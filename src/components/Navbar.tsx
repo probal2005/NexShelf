@@ -63,6 +63,7 @@ export function Navbar({
             className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-lg bg-amber-500 px-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-amber-300 sm:px-4"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden min-[380px]:inline sm:hidden">Upload</span>
             <span className="hidden sm:inline">Upload Book</span>
           </button>
         </nav>

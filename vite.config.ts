@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
+import { createHash } from 'node:crypto';
 import path from 'path';
 import {defineConfig} from 'vite';
 
@@ -25,6 +26,20 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const assets = [
+            '/index.html',
+            ...fs.readdirSync(path.join(distDir, 'assets')).map(name => `/assets/${name}`),
+            ...fs.readdirSync(path.join(distAssets, 'images')).map(name => `/src/assets/images/${name}`),
+            '/nexshelf-mark.webp',
+            '/nexshelf-icon.png',
+          ].sort();
+          const hash = createHash('sha256');
+          for (const asset of assets) hash.update(fs.readFileSync(path.join(distDir, asset)));
+          const workerPath = path.join(distDir, 'sw.js');
+          const worker = fs.readFileSync(workerPath, 'utf8');
+          const version = hash.update(worker).digest('hex').slice(0, 16);
+          fs.writeFileSync(workerPath,
+            `self.NEXSHELF_SHELL_VERSION = "${version}";\nself.NEXSHELF_SHELL_ASSETS = ${JSON.stringify(assets)};\n${worker}`);
         },
       },
     ],

@@ -1,3 +1,4 @@
+import { useModalFocus } from '../utils/useModalFocus';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
@@ -37,6 +38,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
   onOpenBookAtPage,
   onClose,
 }) => {
+  const modalRef = useModalFocus();
   const [selectedView, setSelectedView] = useState<'all' | string>('all');
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -124,6 +126,8 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
 
   return (
     <div
+      ref={modalRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="collections-modal-title"

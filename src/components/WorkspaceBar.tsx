@@ -58,6 +58,8 @@ interface WorkspaceBarProps {
   activeSection: ShelfCategory | 'all';
   onSelectSection: (section: ShelfCategory | 'all') => void;
   totalVolumes: number;
+  listView: boolean;
+  onToggleListView: () => void;
   isSearchingRemote: boolean;
   soundMuted: boolean;
   onToggleSound: () => void;
@@ -122,6 +124,8 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   activeSection,
   onSelectSection,
   totalVolumes,
+  listView,
+  onToggleListView,
   isSearchingRemote,
   soundMuted,
   onToggleSound,
@@ -374,7 +378,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     type="button"
                     onClick={onToggleSound}
                     aria-pressed={!soundMuted}
-                    aria-label={soundMuted ? 'Unmute page-flip and ambient audio' : 'Mute page-flip and ambient audio'}
+                    aria-label={soundMuted ? 'Audio Off. Unmute page-flip and ambient audio' : 'Audio On. Mute page-flip and ambient audio'}
                     className={settingsButtonClass}
                   >
                     {soundMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
@@ -414,7 +418,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     <button
                       type="button"
                       onClick={() => openFromSettings(onOpenReadingGoals)}
-                      aria-label={`Reading Goals: ${goalSummary.pagesRead} of ${goalSummary.targetPages} pages`}
+                      aria-label={`Reading Goals: ${goalSummary.pagesRead} of ${goalSummary.targetPages} pages, ${goalSummary.pagesRead}/${goalSummary.targetPages}p`}
                       className={settingsButtonClass}
                     >
                       <BookOpen className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
@@ -438,7 +442,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                 </section>
                 <section aria-labelledby="settings-data" className="space-y-3 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
                   <h3 id="settings-data" className="flex items-center gap-2 text-lg font-semibold"><CircleHelp className="h-5 w-5 text-amber-300" aria-hidden="true" /> Data &amp; Help</h3>
-                  <p className="text-sm text-slate-300">Save your personal books, reading progress, notes, and bookmarks to a file. Restore merges the backup with this library.</p>
+                  <p className="text-sm text-slate-300">Save your personal books, reading progress, notes, bookmarks, and collections to a file. Restore merges the backup with this library.</p>
                   <div className="flex flex-wrap gap-3">
                     <button type="button" disabled={busy} className={settingsButtonClass} onClick={async () => {
                       setBusy(true);
@@ -550,6 +554,13 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
             );
           })}
         </div>
+      </div>
+
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
+        <span className="lg:hidden">Swipe the shelf filters to see more</span>
+        <button type="button" aria-pressed={listView} onClick={onToggleListView} className="ml-auto min-h-9 rounded-md border border-white/15 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/10 aria-pressed:border-amber-400/50 aria-pressed:text-amber-200">
+          List view
+        </button>
       </div>
 
       {analyticsOpen && (

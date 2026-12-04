@@ -1,3 +1,4 @@
+import { NexShelfLogo } from './NexShelfLogo';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -27,6 +28,7 @@ interface LibraryShelfProps {
   shelf: ShelfDefinition;
   displayTitle: string;
   shelfIndex?: number;
+  listView: boolean;
   books: Book[];
   progressMap: Record<string, ReadingProgress>;
   bookmarkedIds: Set<string>;
@@ -48,6 +50,7 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
   shelf,
   displayTitle,
   shelfIndex = 0,
+  listView,
   books,
   progressMap,
   bookmarkedIds,
@@ -436,6 +439,24 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
                 )}
               </div>
             </div>
+          ) : listView ? (
+            <ul className="relative z-10 grid gap-2 pb-5 sm:grid-cols-2 xl:grid-cols-3">
+              {books.map(book => (
+                <li key={book.id} className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onOpenBook(book)}
+                    className="flex w-full items-start gap-3 rounded-lg border border-white/10 bg-slate-950/85 px-3 py-2.5 text-left hover:border-amber-400/50 focus-visible:outline-2 focus-visible:outline-amber-300"
+                  >
+                    <NexShelfLogo className="mt-0.5 h-5 w-5 shrink-0" />
+                    <span className="min-w-0 break-words">
+                      <span className="block text-sm font-semibold text-slate-100">{book.title}</span>
+                      <span className="block text-xs text-slate-300">{book.author} · {book.source}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div
               ref={scrollRef}

@@ -46,7 +46,8 @@ const SHELF_ORG_FALLBACK_KEY = 'nexshelf_shelf_org_fallback_v1';
 const COLLECTIONS_FALLBACK_KEY = 'nexshelf_collections_fallback_v1';
 
 const DB_NAME = 'nexshelf_library_db';
-const DB_VERSION = 7;
+const DB_VERSION = 8;
+const FULL_BOOK_STORE = 'full_books';
 const PERSONAL_STORE = 'personal_books';
 const RECENT_STORE = 'recently_read';
 const PROGRESS_STORE = 'reading_progress';
@@ -382,6 +383,9 @@ function openLibraryDb(): Promise<IDBDatabase> {
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
+      if (!db.objectStoreNames.contains(FULL_BOOK_STORE)) {
+        db.createObjectStore(FULL_BOOK_STORE, { keyPath: 'id' });
+      }
       if (!db.objectStoreNames.contains(PERSONAL_STORE)) {
         db.createObjectStore(PERSONAL_STORE, { keyPath: 'id' });
       }
@@ -416,15 +420,15 @@ function openLibraryDb(): Promise<IDBDatabase> {
   });
 }
 
-async function updatePersonalStore(update: (store: IDBObjectStore) => void): Promise<void> {
+async function updatePersonalStore(update: (store: IDBObjectStore) => void, storeName = PERSONAL_STORE): Promise<void> {
   const db = await openLibraryDb();
   try {
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(PERSONAL_STORE, 'readwrite');
+      const tx = db.transaction(storeName, 'readwrite');
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error ?? new Error('Book storage transaction failed.'));
       try {
-        update(tx.objectStore(PERSONAL_STORE));
+        update(tx.objectStore(storeName));
       } catch (error) {
         tx.abort();
         reject(error);
@@ -480,6 +484,27 @@ export async function deletePersonalBook(bookId: string): Promise<void> {
   }
 }
 
+export async function saveDownloadedBook(book: Book): Promise<void> {
+  await updatePersonalStore(store => { store.put(book); }, FULL_BOOK_STORE);
+}
+
+export async function loadDownloadedBooks(): Promise<Book[]> {
+  try {
+    const db = await openLibraryDb();
+    try {
+      return await new Promise<Book[]>((resolve, reject) => {
+        const request = db.transaction(FULL_BOOK_STORE).objectStore(FULL_BOOK_STORE).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
 export async function exportLibraryBackup(): Promise<string> {
   return JSON.stringify({
     format: 'nexshelf-library',
@@ -488,6 +513,7 @@ export async function exportLibraryBackup(): Promise<string> {
     progress: await loadAllReadingProgressFromDb(),
     bookmarks: getBookBookmarksMap(),
     ribbons: await loadAllBookmarkRibbons(),
+    collections: await loadReadingCollections(),
   });
 }
 
@@ -512,6 +538,16 @@ export async function importLibraryBackup(file: File): Promise<void> {
       !data.progress || typeof data.progress !== 'object' || Array.isArray(data.progress) ||
       !data.bookmarks || typeof data.bookmarks !== 'object' || Array.isArray(data.bookmarks)) {
     throw new Error('Choose a valid NexShelf version 1 backup.');
+  }
+
+  const incomingCollections: unknown = data.collections ?? [];
+  if (!Array.isArray(incomingCollections) || !incomingCollections.every((entry): entry is ReadingCollection =>
+    entry && typeof entry.id === 'string' && entry.id.startsWith('col-') &&
+    typeof entry.name === 'string' && entry.name.trim().length > 0 &&
+    Number.isFinite(entry.createdAt) && Number.isFinite(entry.updatedAt) &&
+    Array.isArray(entry.bookIds) && entry.bookIds.every((id: unknown) => typeof id === 'string')
+  )) {
+    throw new Error('The backup contains invalid collections.');
   }
 
   const progress = await loadAllReadingProgressFromDb();
@@ -556,6 +592,18 @@ export async function importLibraryBackup(file: File): Promise<void> {
         (!ribbons[id] || ribbon.updatedAt > ribbons[id].updatedAt)) {
       await saveBookmarkRibbon(ribbon);
     }
+  }
+
+  if (incomingCollections.length > 0) {
+    const collections = new Map((await loadReadingCollections()).map(collection => [collection.id, collection]));
+    for (const incoming of incomingCollections) {
+      const local = collections.get(incoming.id);
+      collections.set(incoming.id, local ? {
+        ...(local.updatedAt >= incoming.updatedAt ? local : incoming),
+        bookIds: [...new Set([...local.bookIds, ...incoming.bookIds])],
+      } : incoming);
+    }
+    await saveReadingCollections([...collections.values()]);
   }
 }
 

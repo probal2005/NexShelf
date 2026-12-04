@@ -38,12 +38,13 @@ import {
   loadAllReadingProgressFromDb,
   loadDailyReadingLogs,
   loadPersonalBooks,
+  loadDownloadedBooks,
+  saveDownloadedBook,
   loadReadingCollections,
   loadReadingGoal,
   loadRecentlyRead,
   loadShelfOrganization,
   recordBookOpened,
-  removeBookProgress,
   removeRecentlyRead,
   saveAtmosphereIntensity,
   saveLightingSyncPreferences,
@@ -99,6 +100,7 @@ const ReadingGoalsModal = lazy(() => import('./components/ReadingGoalsModal').th
 
 export default function App() {
   const [books, setBooks] = useState<Book[]>(SEED_BOOKS);
+  const [listView, setListView] = useState(false);
   const [activeSection, setActiveSection] = useState<ShelfCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -106,6 +108,7 @@ export default function App() {
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
   const [searchNotice, setSearchNotice] = useState('');
   const searchVersion = useRef(0);
+  const [removedBook, setRemovedBook] = useState<Book | null>(null);
   const [storageNotice, setStorageNotice] = useState('');
 
   useEffect(() => {
@@ -381,6 +384,7 @@ export default function App() {
         savedShelfOrg,
         savedRibbons,
         savedCollections,
+        downloadedBooks,
       ] = await Promise.all([
         loadPersonalBooks(),
         loadRecentlyRead(),
@@ -390,6 +394,7 @@ export default function App() {
         loadShelfOrganization(),
         loadAllBookmarkRibbons(),
         loadReadingCollections(),
+        loadDownloadedBooks(),
       ]);
       if (!cancelled) {
         shelfOverridesRef.current = savedShelfOrg.bookCategoryOverrides;
@@ -398,10 +403,16 @@ export default function App() {
         setCollections(savedCollections);
         setBooks((prev) =>
           applyShelfOrganization(
-            localBooks.length > 0 ? mergeUniqueBooks(prev, localBooks) : prev,
+            mergeUniqueBooks(mergeUniqueBooks(downloadedBooks, prev), localBooks),
             savedShelfOrg.bookCategoryOverrides
           )
         );
+        setActiveBook(previous => {
+          const cached = downloadedBooks.find(book => book.id === previous?.id);
+          return previous && !previous.isFullTextLoaded && cached
+            ? { ...previous, content: cached.content, isFullTextLoaded: true }
+            : previous;
+        });
         if (recent.length > 0) {
           setRecentEntries(recent);
         }
@@ -493,6 +504,10 @@ export default function App() {
     const q = searchQuery.trim();
     setAppliedQuery(q);
     if (!q) return;
+    if (!navigator.onLine) {
+      setSearchNotice('You are offline. Search is limited to books on this device.');
+      return;
+    }
 
     const version = ++searchVersion.current;
     setSearchNotice('');
@@ -533,11 +548,12 @@ export default function App() {
   };
 
   const handleDeletePersonalBook = async (bookId: string) => {
+    const book = books.find(item => item.id === bookId);
     await deletePersonalBook(bookId);
-    await removeBookProgress(bookId);
     const updatedRecent = await removeRecentlyRead(bookId);
     setRecentEntries(updatedRecent);
     setBooks((prev) => prev.filter((b) => b.id !== bookId));
+    if (book) setRemovedBook(book);
     refreshMetadataMaps();
   };
 
@@ -561,17 +577,12 @@ export default function App() {
     [handleOpenBookAtPage]
   );
 
-  const handleBookContentLoaded = (bookId: string, fullText: string) => {
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === bookId ? { ...b, content: fullText, isFullTextLoaded: true } : b
-      )
-    );
-    setActiveBook((prev) =>
-      prev && prev.id === bookId
-        ? { ...prev, content: fullText, isFullTextLoaded: true }
-        : prev
-    );
+  const handleBookContentLoaded = async (book: Book, fullText: string) => {
+    const downloaded = { ...book, content: fullText, isFullTextLoaded: true };
+    await saveDownloadedBook(downloaded);
+    setBooks(previous => previous.map(item => item.id === book.id ? { ...item, content: fullText, isFullTextLoaded: true } : item));
+    setActiveBook(previous => previous?.id === book.id ? { ...previous, content: fullText, isFullTextLoaded: true } : previous);
+    setActiveBookInitialPage(undefined);
   };
 
   const handleCloseReader = () => {
@@ -879,6 +890,8 @@ export default function App() {
           activeSection={activeSection}
           onSelectSection={setActiveSection}
           totalVolumes={books.length}
+          listView={listView}
+          onToggleListView={() => setListView(previous => !previous)}
           isSearchingRemote={isSearchingRemote}
           soundMuted={preferences.soundMuted}
           onToggleSound={() => {
@@ -921,6 +934,7 @@ export default function App() {
           onLibraryRestored={async () => {
             const restored = await loadPersonalBooks();
             setBooks(previous => applyShelfOrganization(mergeUniqueBooks(previous, restored), shelfOverridesRef.current));
+            setCollections(await loadReadingCollections());
             refreshMetadataMaps();
           }}
           onOpenShortcuts={() => setShowShortcutsOverlay(true)}
@@ -944,8 +958,14 @@ export default function App() {
                 onClick={handleClearSearch}
                 className="font-semibold text-amber-300 underline underline-offset-4 hover:text-amber-200"
               >
-                Reset filter
+                Clear search
               </button>
+              {activeSection !== 'all' && (
+                <button type="button" className="font-semibold text-amber-300 underline" onClick={() => setActiveSection('all')}>
+                  Search all shelves
+                </button>
+              )}
+              {searchNotice && <p role="status" className="w-full">{searchNotice}</p>}
             </div>
           </div>
         )}
@@ -957,6 +977,7 @@ export default function App() {
               shelf={shelf}
               displayTitle={resolveShelfTitle(shelf, shelfOrg.customShelfTitles)}
               shelfIndex={index}
+              listView={listView}
               books={filteredBooksByShelf[shelf.id]}
               progressMap={progressMap}
               bookmarkedIds={bookmarkedIds}
@@ -986,7 +1007,21 @@ export default function App() {
         </div>
       </footer>
 
-      {searchNotice && <p role="status" className="fixed right-4 bottom-4 z-40 max-w-sm rounded-lg bg-slate-900 px-4 py-3 text-sm text-amber-100">{searchNotice}</p>}
+      {removedBook && (
+        <div role="status" className="fixed inset-x-3 bottom-3 z-50 ml-auto flex max-w-md flex-wrap items-center gap-3 rounded-lg border border-white/15 bg-slate-950 p-3 text-sm shadow-xl">
+          <span className="min-w-0 flex-1 break-words">Removed {removedBook.title}.</span>
+          <button type="button" className="font-semibold text-amber-200 underline" onClick={async () => {
+            try {
+              await savePersonalBook(removedBook);
+              setBooks(previous => mergeUniqueBooks(previous, [removedBook]));
+              setRemovedBook(null);
+            } catch (error) {
+              setStorageNotice(error instanceof Error ? error.message : 'Could not restore this book.');
+            }
+          }}>Undo</button>
+          <button type="button" className="underline" onClick={() => setRemovedBook(null)}>Dismiss</button>
+        </div>
+      )}
       {storageNotice && (
         <div role="alert" className="fixed right-4 top-16 z-[60] max-w-sm rounded-lg bg-rose-950 px-4 py-3 text-sm text-white">
           {storageNotice}
@@ -996,6 +1031,7 @@ export default function App() {
       <Suspense fallback={<p role="status" className="fixed inset-x-0 bottom-4 z-50 text-center">Loading…</p>}>
         {activeBook && (
           <BookReaderModal
+            key={`${activeBook.id}-${activeBook.isFullTextLoaded ? 'full' : 'preview'}`}
             book={activeBook}
             initialPage={activeBookInitialPage}
             preferences={preferences}

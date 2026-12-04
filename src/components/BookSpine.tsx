@@ -94,7 +94,8 @@ export const BookSpine: React.FC<BookSpineProps> = ({
         onMouseLeave={() => notifyHover(false)}
         onFocus={() => notifyHover(true)}
         onBlur={() => notifyHover(false)}
-        aria-label={`Open ${book.title} by ${book.author}`}
+        aria-label={`Open ${book.title} ${surname}`}
+        aria-description={`By ${book.author}`}
         style={{
           height: `${heightPx}px`,
           width: `${widthPx}px`,
