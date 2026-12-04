@@ -949,7 +949,7 @@ export default function App() {
           </div>
         )}
 
-        <div className="mx-auto library-container space-y-10 px-4 pt-3 sm:px-6 lg:px-8">
+        <div className="mx-auto library-container space-y-10 px-4 pt-1 sm:px-6 lg:px-8">
           {visibleShelves.map((shelf, index) => (
             <LibraryShelf
               key={shelf.id}

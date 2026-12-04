@@ -20,7 +20,7 @@ export function Navbar({
 }: NavbarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0F19]/90 backdrop-blur-xl">
-      <div className="library-container mx-auto flex min-w-0 items-center justify-between gap-2 px-3 py-2.5 sm:px-6 lg:px-8">
+      <div className="library-container mx-auto flex min-w-0 items-center justify-between gap-2 px-3 py-1.5 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={onOpenLibrary}

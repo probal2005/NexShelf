@@ -212,45 +212,44 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   return (
     <section
       aria-label="Library catalog search and controls"
-      className="mx-auto library-container px-4 pt-6 pb-4 sm:px-6 lg:px-8"
+      className="mx-auto library-container px-4 pt-2.5 pb-2 sm:px-6 lg:px-8"
     >
-      <figure
-        data-testid="literary-quote-bar"
-        className="relative mx-auto mb-5 max-w-3xl rounded-xl border border-amber-400/20 bg-slate-900/55 px-12 py-3 text-center"
-      >
-        <Quote className="absolute left-3 top-3.5 h-4 w-4 text-amber-300" aria-hidden="true" />
-        <blockquote
-          data-testid="literary-quote-text"
-          aria-live="polite"
-          className="font-reader text-[14px] leading-relaxed break-words italic text-slate-100"
-        >
-          {quote ? `“${quote.text}”` : 'Retrieving a literary passage from the open archive…'}
-        </blockquote>
-        {quote && (
-          <figcaption data-testid="literary-quote-author" className="mt-1 text-[13px] break-words text-amber-200">
-            — {quote.author}
-          </figcaption>
-        )}
-        <button
-          type="button"
-          onClick={onRefreshQuote}
-          disabled={isLoadingQuote}
-          data-testid="refresh-quote-btn"
-          aria-label="Fetch a new literary quote"
-          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md border border-white/10 bg-white/5 text-slate-300 hover:border-amber-400/40 hover:text-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-400"
-        >
-          <RefreshCw className={`h-4 w-4 ${isLoadingQuote ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
-        </button>
-      </figure>
-
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,48rem)_minmax(10rem,1fr)]">
+        <h1 className="font-display text-xl font-semibold tracking-tight text-slate-50 sm:text-2xl">
           Your Library
         </h1>
-        <span className="inline-flex items-center gap-1.5 text-sm tabular-nums text-slate-400">
-          <BookOpen className="h-4 w-4 text-amber-400" aria-hidden="true" />
+        <span className="col-start-2 row-start-1 inline-flex items-center gap-1.5 justify-self-end text-xs whitespace-nowrap tabular-nums text-slate-400 lg:col-start-3">
+          <BookOpen className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
           {totalVolumes} volumes
         </span>
+        <figure
+          data-testid="literary-quote-bar"
+          className="relative col-span-full row-start-2 min-w-0 rounded-lg border border-amber-400/15 bg-slate-900/40 px-9 py-1.5 text-center lg:col-span-1 lg:col-start-2 lg:row-start-1"
+        >
+          <Quote className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-amber-300" aria-hidden="true" />
+          <blockquote
+            data-testid="literary-quote-text"
+            aria-live="polite"
+            className="font-reader inline text-[14px] leading-snug break-words italic text-slate-100"
+          >
+            {quote ? `“${quote.text}”` : 'Retrieving a literary passage from the open archive…'}
+          </blockquote>
+          {quote && (
+            <figcaption data-testid="literary-quote-author" className="inline text-[13px] leading-snug break-words text-amber-200">
+              {' '}— {quote.author}
+            </figcaption>
+          )}
+          <button
+            type="button"
+            onClick={onRefreshQuote}
+            disabled={isLoadingQuote}
+            data-testid="refresh-quote-btn"
+            aria-label="Fetch a new literary quote"
+            className="absolute right-0.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-slate-300 hover:bg-white/5 hover:text-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoadingQuote ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+          </button>
+        </figure>
       </div>
 
       <dialog
@@ -487,7 +486,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
       </dialog>
 
       {/* Search & Category Segmented Controls */}
-      <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/10 bg-slate-900/65 p-3 backdrop-blur-md lg:flex-row lg:items-center lg:justify-between">
+      <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-slate-900/65 p-2 backdrop-blur-md lg:flex-row lg:items-center lg:justify-between">
         <form onSubmit={onSearchSubmit} className="flex min-w-0 flex-1 items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <label htmlFor="library-search-input" className="sr-only">
