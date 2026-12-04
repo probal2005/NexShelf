@@ -72,6 +72,7 @@ export interface ReadingProgress {
   bookId: string;
   pageIndex: number;
   totalPages: number;
+  furthestPage?: number;
   updatedAt: number;
   notes?: Record<number, PageNote>;
 }

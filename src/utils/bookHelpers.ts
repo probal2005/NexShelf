@@ -1515,7 +1515,7 @@ export const SHELF_TEXTURES: Record<ShelfTextureTheme, ShelfTexturePreset> = {
     id: 'ancient-library',
     label: 'Ancient Library',
     description: 'Carved dark oak alcoves, stone archways, and gilded brass filigree.',
-    imagePath: '/src/assets/images/ancient_library_shelf_1795858997994.jpg',
+    imagePath: '/src/assets/images/ancient_library_shelf_1795858997994.webp',
     overlayGradient:
       'linear-gradient(180deg, rgba(8, 10, 16, 0.34) 0%, rgba(12, 14, 22, 0.18) 55%, rgba(16, 10, 6, 0.62) 100%)',
   },
@@ -1523,7 +1523,7 @@ export const SHELF_TEXTURES: Record<ShelfTextureTheme, ShelfTexturePreset> = {
     id: 'cozy-cabin',
     label: 'Cozy Cabin',
     description: 'Weathered timber planks with warm hearthside amber undertones.',
-    imagePath: '/src/assets/images/cozy_cabin_shelf_1795858997930.jpg',
+    imagePath: '/src/assets/images/cozy_cabin_shelf_1795858997930.webp',
     overlayGradient:
       'linear-gradient(180deg, rgba(12, 9, 7, 0.36) 0%, rgba(18, 12, 8, 0.16) 55%, rgba(20, 11, 6, 0.58) 100%)',
   },
@@ -1531,7 +1531,7 @@ export const SHELF_TEXTURES: Record<ShelfTextureTheme, ShelfTexturePreset> = {
     id: 'midnight-observatory',
     label: 'Midnight Observatory',
     description: 'Indigo slate panels etched with brass celestial charts under starlight.',
-    imagePath: '/src/assets/images/midnight_observatory_shelf_1795858997987.jpg',
+    imagePath: '/src/assets/images/midnight_observatory_shelf_1795858997987.webp',
     overlayGradient:
       'linear-gradient(180deg, rgba(6, 10, 22, 0.34) 0%, rgba(9, 14, 28, 0.18) 55%, rgba(7, 10, 18, 0.62) 100%)',
   },
@@ -1539,7 +1539,7 @@ export const SHELF_TEXTURES: Record<ShelfTextureTheme, ShelfTexturePreset> = {
     id: 'botanical-conservatory',
     label: 'Botanical Atrium',
     description: 'Victorian iron glasshouse panes and misty midnight fern silhouettes.',
-    imagePath: '/src/assets/images/botanical_conservatory_shelf_1795858998214.jpg',
+    imagePath: '/src/assets/images/botanical_conservatory_shelf_1795858998214.webp',
     overlayGradient:
       'linear-gradient(180deg, rgba(7, 14, 14, 0.34) 0%, rgba(10, 18, 18, 0.18) 55%, rgba(8, 12, 12, 0.62) 100%)',
   },

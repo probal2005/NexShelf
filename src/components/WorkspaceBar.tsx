@@ -46,7 +46,7 @@ import {
   SHELF_TEXTURES,
   SHELF_WEATHER_PHASE_LIST,
 } from '../utils/bookHelpers';
-import { WorkspaceAnalyticsDashboard } from './WorkspaceAnalyticsDashboard';
+const WorkspaceAnalyticsDashboard = React.lazy(() => import('./WorkspaceAnalyticsDashboard').then(module => ({ default: module.WorkspaceAnalyticsDashboard })));
 
 interface WorkspaceBarProps {
   searchQuery: string;
@@ -608,11 +608,13 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
       </div>
 
       {analyticsOpen && (
-        <WorkspaceAnalyticsDashboard
-          dailyLogs={dailyLogs}
-          progressRecords={progressRecords}
-          onClose={onToggleAnalytics}
-        />
+        <React.Suspense fallback={<p role="status">Loading analytics…</p>}>
+          <WorkspaceAnalyticsDashboard
+            dailyLogs={dailyLogs}
+            progressRecords={progressRecords}
+            onClose={onToggleAnalytics}
+          />
+        </React.Suspense>
       )}
     </section>
   );

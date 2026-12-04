@@ -78,12 +78,14 @@ function safeReadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function safeWriteJson<T>(key: string, value: T): void {
-  if (typeof window === 'undefined') return;
+function safeWriteJson<T>(key: string, value: T): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Ignore quota errors
+    window.dispatchEvent(new Event('nexshelf-storage-error'));
+    return false;
   }
 }
 
@@ -104,12 +106,13 @@ export function saveBookProgress(bookId: string, pageIndex: number, totalPages: 
     bookId,
     pageIndex,
     totalPages,
+    furthestPage: Math.max(pageIndex, previous?.furthestPage ?? previous?.pageIndex ?? 0),
     updatedAt: now,
     ...(previous?.notes && Object.keys(previous.notes).length > 0
       ? { notes: previous.notes }
       : {}),
   };
-  const prevPages = previous ? getPagesReadFromProgress(previous) : 0;
+  const prevPages = previous?.furthestPage ?? (previous ? getPagesReadFromProgress(previous) : 0);
   const nextPages = getPagesReadFromProgress(entry);
   const deltaPages = Math.max(0, nextPages - prevPages);
 
@@ -166,15 +169,22 @@ export function deleteBookPageNote(
 async function persistProgressEntryToDb(entry: ReadingProgress): Promise<void> {
   try {
     const db = await openLibraryDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(PROGRESS_STORE, 'readwrite');
-      const store = tx.objectStore(PROGRESS_STORE);
-      const req = store.put(entry);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(PROGRESS_STORE, 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        const store = tx.objectStore(PROGRESS_STORE);
+        const current = store.get(entry.bookId);
+        current.onsuccess = () => {
+          if (!current.result || current.result.updatedAt <= entry.updatedAt) store.put(entry);
+        };
+      });
+    } finally {
+      db.close();
+    }
   } catch {
-    // Synchronous localStorage write already handled fallback
+    // The synchronous localStorage write provides the other copy.
   }
 }
 
@@ -190,7 +200,7 @@ export async function loadAllReadingProgressFromDb(): Promise<Record<string, Rea
       req.onerror = () => reject(req.error);
     });
 
-    const merged: Record<string, ReadingProgress> = { ...localMap };
+    const merged: Record<string, ReadingProgress> = { ...localMap, ...getAllReadingProgress() };
     for (const row of rows) {
       if (row && row.bookId) {
         const existing = merged[row.bookId];
@@ -397,63 +407,155 @@ function openLibraryDb(): Promise<IDBDatabase> {
         db.createObjectStore(COLLECTIONS_STORE, { keyPath: 'id' });
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onblocked = () => reject(new Error('Close other NexShelf tabs to update storage.'));
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
     request.onerror = () => reject(request.error || new Error('IndexedDB open error'));
   });
 }
 
+async function updatePersonalStore(update: (store: IDBObjectStore) => void): Promise<void> {
+  const db = await openLibraryDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PERSONAL_STORE, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('Book storage transaction failed.'));
+      try {
+        update(tx.objectStore(PERSONAL_STORE));
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadPersonalBooks(): Promise<Book[]> {
+  const fallback = safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
+  let rows = fallback;
   try {
     const db = await openLibraryDb();
-    return await new Promise<Book[]>((resolve, reject) => {
-      const tx = db.transaction(PERSONAL_STORE, 'readonly');
-      const store = tx.objectStore(PERSONAL_STORE);
-      const req = store.getAll();
-      req.onsuccess = () => {
-        const rows = (req.result as Book[]) || [];
-        rows.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-        resolve(rows);
-      };
-      req.onerror = () => reject(req.error);
-    });
+    try {
+      const stored = await new Promise<Book[]>((resolve, reject) => {
+        const req = db.transaction(PERSONAL_STORE).objectStore(PERSONAL_STORE).getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      rows = Array.from(new Map([...fallback, ...stored].map(book => [book.id, book])).values());
+    } finally {
+      db.close();
+    }
   } catch {
-    return safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
+    // Books saved while IndexedDB was unavailable remain readable.
   }
+  return rows.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 }
 
 export async function savePersonalBook(book: Book): Promise<void> {
   try {
-    const db = await openLibraryDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(PERSONAL_STORE, 'readwrite');
-      const store = tx.objectStore(PERSONAL_STORE);
-      const req = store.put(book);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
+    await updatePersonalStore(store => { store.put(book); });
   } catch {
     const current = safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
-    const filtered = current.filter((b) => b.id !== book.id);
-    safeWriteJson(PERSONAL_FALLBACK_KEY, [book, ...filtered]);
+    if (!safeWriteJson(PERSONAL_FALLBACK_KEY, [book, ...current.filter(row => row.id !== book.id)])) {
+      throw new Error('Could not save this book. Free browser storage or enable site storage and retry.');
+    }
   }
 }
 
 export async function deletePersonalBook(bookId: string): Promise<void> {
+  const fallback = safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
+  if (fallback.some(row => row.id === bookId) &&
+      !safeWriteJson(PERSONAL_FALLBACK_KEY, fallback.filter(row => row.id !== bookId))) {
+    throw new Error('Could not delete the local copy of this book.');
+  }
   try {
-    const db = await openLibraryDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(PERSONAL_STORE, 'readwrite');
-      const store = tx.objectStore(PERSONAL_STORE);
-      const req = store.delete(bookId);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+    await updatePersonalStore(store => { store.delete(bookId); });
+  } catch (error) {
+    if (!fallback.some(row => row.id === bookId)) throw error;
+  }
+}
+
+export async function exportLibraryBackup(): Promise<string> {
+  return JSON.stringify({
+    format: 'nexshelf-library',
+    version: 1,
+    books: await loadPersonalBooks(),
+    progress: await loadAllReadingProgressFromDb(),
+    bookmarks: getBookBookmarksMap(),
+    ribbons: await loadAllBookmarkRibbons(),
+  });
+}
+
+function isBackupBook(value: unknown): value is Book {
+  if (!value || typeof value !== 'object') return false;
+  const book = value as Partial<Book>;
+  return typeof book.id === 'string' && book.id.startsWith('personal-') &&
+    book.isPersonal === true &&
+    typeof book.title === 'string' && typeof book.author === 'string' &&
+    typeof book.content === 'string' && typeof book.pageCountEstimate === 'number' &&
+    typeof book.spineColor === 'string' && typeof book.spineAccent === 'string' &&
+    ['classics', 'science', 'philosophy', 'personal'].includes(book.category ?? '') &&
+    typeof book.summary === 'string' && book.source === 'Personal Shelf' &&
+    typeof book.fallbackArt === 'string';
+}
+
+export async function importLibraryBackup(file: File): Promise<void> {
+  if (file.size > 100 * 1024 * 1024) throw new Error('Backups must be 100 MB or smaller.');
+  const data = JSON.parse(await file.text());
+  if (data?.format !== 'nexshelf-library' || data.version !== 1 ||
+      !Array.isArray(data.books) || !data.books.every(isBackupBook) ||
+      !data.progress || typeof data.progress !== 'object' || Array.isArray(data.progress) ||
+      !data.bookmarks || typeof data.bookmarks !== 'object' || Array.isArray(data.bookmarks)) {
+    throw new Error('Choose a valid NexShelf version 1 backup.');
+  }
+
+  const progress = await loadAllReadingProgressFromDb();
+  const bookmarks = getBookBookmarksMap();
+  const validId = (id: string) => /^[a-z0-9][a-z0-9_-]{0,180}$/i.test(id) &&
+    !Object.hasOwn(Object.prototype, id);
+  for (const [id, value] of Object.entries(data.progress)) {
+    const entry = value as ReadingProgress | null;
+    if (!validId(id) || entry?.bookId !== id || !Number.isFinite(entry.updatedAt) ||
+        !Number.isInteger(entry.pageIndex) || entry.pageIndex < 0 ||
+        !Number.isInteger(entry.totalPages) || entry.totalPages < 1 ||
+        (entry.notes && Object.values(entry.notes).some(note =>
+          !note || typeof note.text !== 'string' || !Number.isInteger(note.pageIndex)))) {
+      throw new Error('The backup contains invalid reading progress.');
+    }
+    if (!progress[id] || progress[id].updatedAt < entry.updatedAt) progress[id] = entry;
+  }
+  for (const [id, pages] of Object.entries(data.bookmarks)) {
+    if (!validId(id) || !Array.isArray(pages) || pages.some(page => !Number.isInteger(page) || page < 0)) {
+      throw new Error('The backup contains invalid bookmarks.');
+    }
+    bookmarks[id] = [...new Set([...(bookmarks[id] ?? []), ...pages])].sort((a, b) => a - b);
+  }
+
+  const existing = new Set((await loadPersonalBooks()).map(book => book.id));
+  const newBooks = (data.books as Book[]).filter(book => !existing.has(book.id));
+  if (newBooks.length) {
+    await updatePersonalStore(store => {
+      for (const book of newBooks) store.put(book);
     });
-  } catch {
-    const current = safeReadJson<Book[]>(PERSONAL_FALLBACK_KEY, []);
-    safeWriteJson(
-      PERSONAL_FALLBACK_KEY,
-      current.filter((b) => b.id !== bookId)
-    );
+  }
+  if (!safeWriteJson(PROGRESS_KEY, progress) || !safeWriteJson(BOOKMARKS_KEY, bookmarks)) {
+    throw new Error('Some backup data could not be restored. Free browser storage and retry.');
+  }
+  await Promise.all(Object.values(progress).map(persistProgressEntryToDb));
+  const ribbons = await loadAllBookmarkRibbons();
+  for (const [id, value] of Object.entries(data.ribbons ?? {})) {
+    const ribbon = value as BookmarkRibbonState | null;
+    if (validId(id) && ribbon?.bookId === id && Number.isFinite(ribbon.updatedAt) &&
+        Number.isFinite(ribbon.horizontalPercent) && Number.isFinite(ribbon.dropPx) &&
+        (ribbon.markedPageIndex === null || (Number.isInteger(ribbon.markedPageIndex) && ribbon.markedPageIndex >= 0)) &&
+        (!ribbons[id] || ribbon.updatedAt > ribbons[id].updatedAt)) {
+      await saveBookmarkRibbon(ribbon);
+    }
   }
 }
 

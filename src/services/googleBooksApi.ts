@@ -152,6 +152,7 @@ export async function fetchGoogleBooks(options: {
   query: string;
   category?: ShelfCategory;
   limit?: number;
+  reportErrors?: boolean;
 }): Promise<Book[]> {
   const cleanedQuery = options.query.trim();
   if (!cleanedQuery) return [];
@@ -170,14 +171,15 @@ export async function fetchGoogleBooks(options: {
     const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${params.toString()}`, {
       signal: controller.signal,
     });
-    clearTimeout(timeout);
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Catalog returned ${res.status}.`);
     const data = (await res.json()) as GoogleBooksSearchResponse;
     return (data.items || [])
       .map((item) => mapGoogleBookItem(item, options.category))
       .filter((b): b is Book => b !== null);
-  } catch {
-    clearTimeout(timeout);
+  } catch (error) {
+    if (options.reportErrors) throw error;
     return [];
+  } finally {
+    clearTimeout(timeout);
   }
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AudioEnvironment,
   Book,
@@ -85,13 +85,16 @@ import { stopAmbientAudio, syncAmbientAudio } from './utils/soundSynthesizer';
 import { Navbar } from './components/Navbar';
 import { WorkspaceBar } from './components/WorkspaceBar';
 import { LibraryShelf } from './components/LibraryShelf';
-import { BookReaderModal } from './components/BookReaderModal';
-import { UploadModal } from './components/UploadModal';
 import { ReadmeModal } from './components/ReadmeModal';
-import { ReadingGoalsModal } from './components/ReadingGoalsModal';
 import { KeyboardShortcutsOverlay } from './components/KeyboardShortcutsOverlay';
 import { ShelfAtmosphereParticles } from './components/ShelfAtmosphereParticles';
 import { CollectionsModal } from './components/CollectionsModal';
+
+const BookReaderModal = lazy(() => import('./components/BookReaderModal').then(module => ({ default: module.BookReaderModal })));
+
+const UploadModal = lazy(() => import('./components/UploadModal').then(module => ({ default: module.UploadModal })));
+
+const ReadingGoalsModal = lazy(() => import('./components/ReadingGoalsModal').then(module => ({ default: module.ReadingGoalsModal })));
 
 export default function App() {
   const [books, setBooks] = useState<Book[]>(SEED_BOOKS);
@@ -100,6 +103,15 @@ export default function App() {
   const [appliedQuery, setAppliedQuery] = useState('');
   const [isHydratingLive, setIsHydratingLive] = useState(true);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+  const [searchNotice, setSearchNotice] = useState('');
+  const searchVersion = useRef(0);
+  const [storageNotice, setStorageNotice] = useState('');
+
+  useEffect(() => {
+    const showError = () => setStorageNotice('Browser storage is unavailable or full. Some changes may not be saved.');
+    window.addEventListener('nexshelf-storage-error', showError);
+    return () => window.removeEventListener('nexshelf-storage-error', showError);
+  }, []);
   const [lampWarmth, setLampWarmth] = useState(true);
   const [atmosphereIntensity, setAtmosphereIntensity] = useState<number>(() =>
     getAtmosphereIntensity()
@@ -465,6 +477,9 @@ export default function App() {
   };
 
   const handleSearchChange = (value: string) => {
+    searchVersion.current += 1;
+    setIsSearchingRemote(false);
+    setSearchNotice('');
     setSearchQuery(value);
     setAppliedQuery(value);
   };
@@ -475,22 +490,24 @@ export default function App() {
     setAppliedQuery(q);
     if (!q) return;
 
+    const version = ++searchVersion.current;
+    setSearchNotice('');
     setIsSearchingRemote(true);
-    const [gutenbergHits, openLibraryHits, archiveHits, googleHits] = await Promise.all([
-      fetchGutendexBooks({ search: q, limit: 6 }),
-      fetchOpenLibraryBooks({ query: q, category: 'science', limit: 4 }),
-      fetchInternetArchiveBooks({ query: q, limit: 4 }),
-      fetchGoogleBooks({ query: q, limit: 4 }),
+    const providers = ['Project Gutenberg', 'Open Library', 'Internet Archive', 'Google Books'];
+    const results = await Promise.allSettled([
+      fetchGutendexBooks({ search: q, limit: 6, reportErrors: true }),
+      fetchOpenLibraryBooks({ query: q, category: 'science', limit: 4, reportErrors: true }),
+      fetchInternetArchiveBooks({ query: q, limit: 4, reportErrors: true }),
+      fetchGoogleBooks({ query: q, limit: 4, reportErrors: true }),
     ]);
+    if (version !== searchVersion.current) return;
+    const unavailable = providers.filter((_, index) => results[index].status === 'rejected');
+    const hits = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+    setSearchNotice(unavailable.length ? `Unavailable sources: ${unavailable.join(', ')}. Local results remain available.` : '');
 
     setBooks((prev) =>
       applyShelfOrganization(
-        mergeUniqueBooks(prev, [
-          ...gutenbergHits,
-          ...openLibraryHits,
-          ...archiveHits,
-          ...googleHits,
-        ]),
+        mergeUniqueBooks(prev, hits),
         shelfOverridesRef.current
       )
     );
@@ -498,6 +515,9 @@ export default function App() {
   };
 
   const handleClearSearch = () => {
+    searchVersion.current += 1;
+    setSearchNotice('');
+    setIsSearchingRemote(false);
     setSearchQuery('');
     setAppliedQuery('');
   };
@@ -964,61 +984,76 @@ export default function App() {
         </div>
       </footer>
 
-      {activeBook && (
-        <BookReaderModal
-          book={activeBook}
-          initialPage={activeBookInitialPage}
-          preferences={preferences}
-          collections={collections}
-          onToggleBookInCollection={handleToggleBookInCollection}
-          onUpdatePreferences={handleUpdatePreferences}
-          onBookContentLoaded={handleBookContentLoaded}
-          onProgressChange={refreshMetadataMaps}
-          onDeletePersonalBook={handleDeletePersonalBook}
-          onClose={handleCloseReader}
-        />
+      {searchNotice && <p role="status" className="fixed right-4 bottom-4 z-40 max-w-sm rounded-lg bg-slate-900 px-4 py-3 text-sm text-amber-100">{searchNotice}</p>}
+      {storageNotice && (
+        <div role="alert" className="fixed right-4 top-16 z-[60] max-w-sm rounded-lg bg-rose-950 px-4 py-3 text-sm text-white">
+          {storageNotice}
+          <button type="button" className="ml-2 underline" onClick={() => setStorageNotice('')}>Dismiss</button>
+        </div>
       )}
+      <Suspense fallback={<p role="status" className="fixed inset-x-0 bottom-4 z-50 text-center">Loading…</p>}>
+        {activeBook && (
+          <BookReaderModal
+            book={activeBook}
+            initialPage={activeBookInitialPage}
+            preferences={preferences}
+            collections={collections}
+            onToggleBookInCollection={handleToggleBookInCollection}
+            onUpdatePreferences={handleUpdatePreferences}
+            onBookContentLoaded={handleBookContentLoaded}
+            onProgressChange={refreshMetadataMaps}
+            onDeletePersonalBook={handleDeletePersonalBook}
+            onClose={handleCloseReader}
+          />
+        )}
 
-      {showCollectionsModal && (
-        <CollectionsModal
-          collections={collections}
-          bookmarkedItems={bookmarkedItems}
-          onCreateCollection={handleCreateCollection}
-          onRenameCollection={handleRenameCollection}
-          onDeleteCollection={handleDeleteCollection}
-          onToggleBookInCollection={handleToggleBookInCollection}
-          onOpenBookAtPage={handleOpenBookAtPage}
-          onClose={() => setShowCollectionsModal(false)}
-        />
-      )}
+        {showCollectionsModal && (
+          <CollectionsModal
+            collections={collections}
+            bookmarkedItems={bookmarkedItems}
+            onCreateCollection={handleCreateCollection}
+            onRenameCollection={handleRenameCollection}
+            onDeleteCollection={handleDeleteCollection}
+            onToggleBookInCollection={handleToggleBookInCollection}
+            onOpenBookAtPage={handleOpenBookAtPage}
+            onClose={() => setShowCollectionsModal(false)}
+          />
+        )}
 
-      {showUploadModal && (
-        <UploadModal
-          onAddBook={handleAddPersonalBook}
-          onClose={() => setShowUploadModal(false)}
-        />
-      )}
+        {showUploadModal && (
+          <UploadModal
+            onAddBook={handleAddPersonalBook}
+            onClose={() => setShowUploadModal(false)}
+          />
+        )}
 
-      {showGoalsModal && (
-        <ReadingGoalsModal
-          goal={readingGoal}
-          progressMap={progressMap}
-          dailyLogs={dailyLogs}
-          books={books}
-          onSaveGoal={handleSaveGoal}
-          onClose={() => setShowGoalsModal(false)}
-        />
-      )}
+        {showGoalsModal && (
+          <ReadingGoalsModal
+            goal={readingGoal}
+            progressMap={progressMap}
+            dailyLogs={dailyLogs}
+            books={books}
+            onSaveGoal={handleSaveGoal}
+            onClose={() => setShowGoalsModal(false)}
+          />
+        )}
 
-      {showReadmeModal && (
-        <ReadmeModal
-          onClose={() => setShowReadmeModal(false)}
-          onOpenShortcuts={() => {
-            setShowReadmeModal(false);
-            setShowShortcutsOverlay(true);
-          }}
-        />
-      )}
+        {showReadmeModal && (
+          <ReadmeModal
+            onLibraryRestored={async () => {
+              const restored = await loadPersonalBooks();
+              setBooks(previous => applyShelfOrganization(mergeUniqueBooks(previous, restored), shelfOverridesRef.current));
+              refreshMetadataMaps();
+            }}
+            onClose={() => setShowReadmeModal(false)}
+            onOpenShortcuts={() => {
+              setShowReadmeModal(false);
+              setShowShortcutsOverlay(true);
+            }}
+          />
+        )}
+
+      </Suspense>
 
       {showShortcutsOverlay && (
         <KeyboardShortcutsOverlay onClose={() => setShowShortcutsOverlay(false)} />

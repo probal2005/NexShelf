@@ -89,7 +89,7 @@ interface BookReaderModalProps {
   onUpdatePreferences: (next: ReaderPreferences) => void;
   onBookContentLoaded: (bookId: string, fullText: string) => void;
   onProgressChange?: () => void;
-  onDeletePersonalBook?: (bookId: string) => void;
+  onDeletePersonalBook?: (bookId: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -114,6 +114,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev' | null>(null);
   const [isFetchingFull, setIsFetchingFull] = useState(false);
   const [fetchNotice, setFetchNotice] = useState<string | null>(null);
+  const [deletingBook, setDeletingBook] = useState(false);
 
   const [bookmarks, setBookmarks] = useState<number[]>(() => getBookBookmarks(book.id));
   const [pageNotes, setPageNotes] = useState<Record<number, PageNote>>(() =>
@@ -160,14 +161,15 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // Use the same page boundaries for every viewport and font preference.
   const paginated = useMemo(
     () =>
       paginateText(book.content, {
-        fontSize: preferences.fontSize,
-        isMobile,
+        fontSize: 'medium',
+        isMobile: false,
         bookTitle: book.title,
       }),
-    [book.content, book.title, preferences.fontSize, isMobile]
+    [book.content, book.title]
   );
 
   const [pageIndex, setPageIndex] = useState<number>(() => {
@@ -637,14 +639,14 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     setIsFetchingFull(true);
     setFetchNotice(null);
 
-    const text = await fetchRemoteBookText(book.textUrl);
-    setIsFetchingFull(false);
-
-    if (text) {
+    try {
+      const text = await fetchRemoteBookText(book.textUrl);
       onBookContentLoaded(book.id, text);
-      setFetchNotice('Unabridged public-domain text loaded.');
-    } else {
-      setFetchNotice('Archive stream unavailable right now; showing offline edition.');
+      setFetchNotice('Full text loaded.');
+    } catch (error) {
+      setFetchNotice(error instanceof Error ? error.message : 'Could not load text. Showing the offline edition.');
+    } finally {
+      setIsFetchingFull(false);
     }
   };
 
@@ -1030,9 +1032,17 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             {book.isPersonal && onDeletePersonalBook && (
               <button
                 type="button"
-                onClick={() => {
-                  onDeletePersonalBook(book.id);
-                  handleClose();
+                disabled={deletingBook}
+                onClick={async () => {
+                  setDeletingBook(true);
+                  try {
+                    await onDeletePersonalBook(book.id);
+                    handleClose();
+                  } catch {
+                    setFetchNotice('Could not remove this book from browser storage.');
+                  } finally {
+                    setDeletingBook(false);
+                  }
                 }}
                 aria-label={`Remove ${book.title} from personal shelf`}
                 className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 transition-colors hover:bg-rose-500/20"

@@ -22,6 +22,7 @@ export async function fetchOpenLibraryBooks(options: {
   query: string;
   category: ShelfCategory;
   limit?: number;
+  reportErrors?: boolean;
 }): Promise<Book[]> {
   const params = new URLSearchParams({
     q: options.query,
@@ -36,8 +37,7 @@ export async function fetchOpenLibraryBooks(options: {
     const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`, {
       signal: controller.signal,
     });
-    clearTimeout(timeout);
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Catalog returned ${res.status}.`);
     const data = (await res.json()) as OpenLibrarySearchResponse;
 
     return (data.docs || []).map((doc) => {
@@ -90,8 +90,10 @@ export async function fetchOpenLibraryBooks(options: {
         ].join('\n\n'),
       };
     });
-  } catch {
-    clearTimeout(timeout);
+  } catch (error) {
+    if (options.reportErrors) throw error;
     return [];
+  } finally {
+    clearTimeout(timeout);
   }
 }

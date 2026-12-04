@@ -1,5 +1,59 @@
 import JSZip from 'jszip';
 
+const MAX_ARCHIVE_BYTES = 24 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES = 2500;
+const MAX_PDF_PAGES = 800;
+const MAX_EXTRACTED_CHARS = 4_000_000;
+
+async function openDocumentArchive(bytes: Uint8Array) {
+  const zip = await JSZip.loadAsync(bytes);
+  if (Object.keys(zip.files).length > MAX_ARCHIVE_ENTRIES) {
+    throw new Error('This archive contains too many files.');
+  }
+  let remaining = MAX_ARCHIVE_BYTES;
+  return {
+    files: zip.files,
+    file(name: string) {
+      const entry = zip.file(name);
+      if (!entry) return null;
+      return {
+        read: (): Promise<Uint8Array> => new Promise((resolve, reject) => {
+          const readable = entry as typeof entry & {
+            internalStream(type: 'uint8array'): JSZip.JSZipStreamHelper<Uint8Array>;
+          };
+          const stream = readable.internalStream('uint8array');
+          const chunks: Uint8Array[] = [];
+          let size = 0;
+          stream.on('data', chunk => {
+            if (chunk.length > remaining) {
+              stream.pause();
+              reject(new Error('This document exceeds the 24 MB expanded archive limit.'));
+              return;
+            }
+            remaining -= chunk.length;
+            size += chunk.length;
+            chunks.push(chunk);
+          });
+          stream.on('error', reject);
+          stream.on('end', () => {
+            const output = new Uint8Array(size);
+            let offset = 0;
+            for (const chunk of chunks) {
+              output.set(chunk, offset);
+              offset += chunk.length;
+            }
+            resolve(output);
+          });
+          stream.resume();
+        }),
+        async text() {
+          return new TextDecoder().decode(await this.read());
+        },
+      };
+    },
+  };
+}
+
 export interface ParsedBookDocument {
   text: string;
   detectedFormat: string;
@@ -7,63 +61,7 @@ export interface ParsedBookDocument {
   suggestedAuthor?: string;
 }
 
-export const PRIMARY_BOOK_FORMATS = [
-  '.txt',
-  '.md',
-  '.csv',
-  '.docx',
-  '.doc',
-  '.odt',
-  '.rtf',
-  '.pages',
-  '.pdf',
-  '.epub',
-  '.html',
-  '.htm',
-  '.xml',
-  '.json',
-  '.tex',
-] as const;
-
-export const ADDITIONAL_BOOK_FORMATS = [
-  '.tsv',
-  '.mdx',
-  '.rst',
-  '.org',
-  '.xhtml',
-  '.fb2',
-  '.opml',
-  '.yaml',
-  '.yml',
-  '.log',
-  '.srt',
-  '.vtt',
-  '.latex',
-  '.ini',
-  '.toml',
-] as const;
-
-export const SUPPORTED_UPLOAD_EXTENSIONS = [
-  ...PRIMARY_BOOK_FORMATS,
-  ...ADDITIONAL_BOOK_FORMATS,
-] as const;
-
-export const UPLOAD_FILE_ACCEPT = [
-  ...SUPPORTED_UPLOAD_EXTENSIONS,
-  'text/*',
-  'application/pdf',
-  'application/epub+zip',
-  'application/rtf',
-  'text/rtf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.oasis.opendocument.text',
-  'application/vnd.apple.pages',
-  'application/json',
-  'application/xml',
-  'text/xml',
-  'application/x-tex',
-].join(',');
+export { PRIMARY_BOOK_FORMATS, ADDITIONAL_BOOK_FORMATS, SUPPORTED_UPLOAD_EXTENSIONS, UPLOAD_FILE_ACCEPT } from './documentFormats';
 
 let configuredPdfWorkerSrc: string | null = null;
 
@@ -743,7 +741,7 @@ export async function parseDocxBytes(bytes: Uint8Array): Promise<{
   suggestedTitle?: string;
   suggestedAuthor?: string;
 }> {
-  const zip = await JSZip.loadAsync(bytes);
+  const zip = await openDocumentArchive(bytes);
   const docFile = zip.file('word/document.xml');
   if (!docFile) {
     throw new Error('Missing word/document.xml inside .docx archive');
@@ -751,7 +749,7 @@ export async function parseDocxBytes(bytes: Uint8Array): Promise<{
 
   let suggestedTitle: string | undefined;
   let suggestedAuthor: string | undefined;
-  const coreXml = await zip.file('docProps/core.xml')?.async('string');
+  const coreXml = await zip.file('docProps/core.xml')?.text();
   if (coreXml) {
     const t = coreXml.match(/<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i)?.[1]?.trim();
     const a = coreXml.match(/<dc:creator[^>]*>([\s\S]*?)<\/dc:creator>/i)?.[1]?.trim();
@@ -759,7 +757,7 @@ export async function parseDocxBytes(bytes: Uint8Array): Promise<{
     if (a) suggestedAuthor = decodeHtmlEntities(a);
   }
 
-  const xml = await docFile.async('string');
+  const xml = await docFile.text();
   const paragraphs: string[] = [];
   const pMatches = xml.match(/<w:p\b[\s\S]*?<\/w:p>/g) || [];
 
@@ -795,7 +793,7 @@ export async function parseOdtBytes(bytes: Uint8Array): Promise<{
   suggestedTitle?: string;
   suggestedAuthor?: string;
 }> {
-  const zip = await JSZip.loadAsync(bytes);
+  const zip = await openDocumentArchive(bytes);
   const contentFile = zip.file('content.xml');
   if (!contentFile) {
     throw new Error('Missing content.xml inside .odt archive');
@@ -803,7 +801,7 @@ export async function parseOdtBytes(bytes: Uint8Array): Promise<{
 
   let suggestedTitle: string | undefined;
   let suggestedAuthor: string | undefined;
-  const metaXml = await zip.file('meta.xml')?.async('string');
+  const metaXml = await zip.file('meta.xml')?.text();
   if (metaXml) {
     const t = metaXml.match(/<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i)?.[1]?.trim();
     const a =
@@ -813,7 +811,7 @@ export async function parseOdtBytes(bytes: Uint8Array): Promise<{
     if (a) suggestedAuthor = decodeHtmlEntities(a);
   }
 
-  const contentXml = await contentFile.async('string');
+  const contentXml = await contentFile.text();
   const cleaned = contentXml
     .replace(/<text:s\b[^>]*\/>/g, ' ')
     .replace(/<text:tab\b[^>]*\/>/g, ' ')
@@ -849,18 +847,18 @@ export async function parseEpubBytes(bytes: Uint8Array): Promise<{
   suggestedTitle?: string;
   suggestedAuthor?: string;
 }> {
-  const zip = await JSZip.loadAsync(bytes);
+  const zip = await openDocumentArchive(bytes);
 
   let suggestedTitle: string | undefined;
   let suggestedAuthor: string | undefined;
   const chapterPaths: string[] = [];
 
-  const containerXml = await zip.file('META-INF/container.xml')?.async('string');
+  const containerXml = await zip.file('META-INF/container.xml')?.text();
   const rootPathMatch = containerXml?.match(/full-path=["']([^"']+)["']/i);
   const opfPath = rootPathMatch?.[1];
 
   if (opfPath && zip.file(opfPath)) {
-    const opfXml = await zip.file(opfPath)!.async('string');
+    const opfXml = await zip.file(opfPath)!.text();
     const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/')) : '';
 
     const t = opfXml.match(/<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i)?.[1]?.trim();
@@ -903,7 +901,7 @@ export async function parseEpubBytes(bytes: Uint8Array): Promise<{
   for (const path of chapterPaths) {
     const file = zip.file(path);
     if (!file) continue;
-    const html = await file.async('string');
+    const html = await file.text();
     const parsed = parseHtmlText(html);
     if (parsed.text.trim().length > 0) {
       chapterTexts.push(parsed.text);
@@ -933,58 +931,66 @@ export async function extractPdfBytes(bytes: Uint8Array): Promise<{
     verbosity: 0,
   });
 
-  const pdfDoc = await loadingTask.promise;
-  let suggestedTitle: string | undefined;
-  let suggestedAuthor: string | undefined;
-
   try {
-    const meta = await pdfDoc.getMetadata();
-    const info = (meta?.info || {}) as Record<string, unknown>;
-    if (typeof info.Title === 'string' && info.Title.trim()) {
-      suggestedTitle = info.Title.trim();
-    }
-    if (typeof info.Author === 'string' && info.Author.trim()) {
-      suggestedAuthor = info.Author.trim();
-    }
-  } catch {
-    // Metadata optional
-  }
+    const pdfDoc = await loadingTask.promise;
+    if (pdfDoc.numPages > MAX_PDF_PAGES) throw new Error('PDFs must contain 800 pages or fewer.');
+    let suggestedTitle: string | undefined;
+    let suggestedAuthor: string | undefined;
 
-  const pageTexts: string[] = [];
-  for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum += 1) {
-    const page = await pdfDoc.getPage(pageNum);
-    const content = await page.getTextContent();
-    let lastY: number | null = null;
-    const lines: string[] = [];
-    let currentLine = '';
-
-    for (const rawItem of content.items) {
-      if (!('str' in rawItem)) continue;
-      const item = rawItem as { str: string; transform?: number[]; hasEOL?: boolean };
-      const y = Array.isArray(item.transform) ? item.transform[5] : null;
-      if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
-        if (currentLine.trim()) lines.push(currentLine.trim());
-        currentLine = item.str;
-      } else {
-        currentLine += (currentLine && item.str && !currentLine.endsWith(' ') ? ' ' : '') + item.str;
+    try {
+      const meta = await pdfDoc.getMetadata();
+      const info = (meta?.info || {}) as Record<string, unknown>;
+      if (typeof info.Title === 'string' && info.Title.trim()) {
+        suggestedTitle = info.Title.trim();
       }
-      if (item.hasEOL && currentLine.trim()) {
-        lines.push(currentLine.trim());
-        currentLine = '';
+      if (typeof info.Author === 'string' && info.Author.trim()) {
+        suggestedAuthor = info.Author.trim();
       }
-      if (y !== null) lastY = y;
+    } catch {
+      // Metadata optional
     }
-    if (currentLine.trim()) lines.push(currentLine.trim());
-    const joined = lines.join('\n').trim();
-    if (joined) pageTexts.push(joined);
-  }
 
-  await loadingTask.destroy();
-  return {
-    text: normalizeExtractedText(pageTexts.join('\n\n')),
-    suggestedTitle,
-    suggestedAuthor,
-  };
+    const pageTexts: string[] = [];
+    let extractedChars = 0;
+    for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum += 1) {
+      const page = await pdfDoc.getPage(pageNum);
+      const content = await page.getTextContent();
+      let lastY: number | null = null;
+      const lines: string[] = [];
+      let currentLine = '';
+
+      for (const rawItem of content.items) {
+        if (!('str' in rawItem)) continue;
+        const item = rawItem as { str: string; transform?: number[]; hasEOL?: boolean };
+        const y = Array.isArray(item.transform) ? item.transform[5] : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = item.str;
+        } else {
+          currentLine += (currentLine && item.str && !currentLine.endsWith(' ') ? ' ' : '') + item.str;
+        }
+        if (item.hasEOL && currentLine.trim()) {
+          lines.push(currentLine.trim());
+          currentLine = '';
+        }
+        if (y !== null) lastY = y;
+      }
+      if (currentLine.trim()) lines.push(currentLine.trim());
+      const joined = lines.join('\n').trim();
+      extractedChars += joined.length;
+      if (extractedChars > MAX_EXTRACTED_CHARS) throw new Error('This PDF contains too much text.');
+      if (joined) pageTexts.push(joined);
+      page.cleanup();
+    }
+
+    return {
+      text: normalizeExtractedText(pageTexts.join('\n\n')),
+      suggestedTitle,
+      suggestedAuthor,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
 }
 
 export async function parsePagesBytes(bytes: Uint8Array): Promise<{
@@ -1002,14 +1008,14 @@ export async function parsePagesBytes(bytes: Uint8Array): Promise<{
     return { text: normalizeExtractedText(text) };
   }
 
-  const zip = await JSZip.loadAsync(bytes);
+  const zip = await openDocumentArchive(bytes);
 
   // 1. Check embedded Preview.pdf inside modern Apple Pages packages
   const previewPdf =
     zip.file('QuickLook/Preview.pdf') || zip.file('Preview.pdf');
   if (previewPdf) {
     try {
-      const pdfBytes = await previewPdf.async('uint8array');
+      const pdfBytes = await previewPdf.read();
       const pdfParsed = await extractPdfBytes(pdfBytes);
       if (pdfParsed.text.length >= 20) {
         return pdfParsed;
@@ -1022,7 +1028,7 @@ export async function parsePagesBytes(bytes: Uint8Array): Promise<{
   // 2. Legacy iWork .pages XML (`index.xml`)
   const indexXml = zip.file('index.xml') || zip.file('Index/Document.xml');
   if (indexXml) {
-    const xmlStr = await indexXml.async('string');
+    const xmlStr = await indexXml.text();
     const xmlParsed = parseXmlText(xmlStr);
     if (xmlParsed.text.length >= 10) {
       return xmlParsed;
@@ -1036,7 +1042,7 @@ export async function parsePagesBytes(bytes: Uint8Array): Promise<{
 
   const snippets: string[] = [];
   for (const name of iwaFiles) {
-    const buf = await zip.file(name)!.async('uint8array');
+    const buf = await zip.file(name)!.read();
     const runs = extractPrintableRuns(buf, 8).filter(
       (line) =>
         !/^(TSWP|TSD|TSK|TSA|TP|KN|TN)[A-Za-z0-9.]+/.test(line) &&
@@ -1138,7 +1144,7 @@ export async function parseDocumentBuffer(
 
   // ZIP sniffing for other/renamed ZIP-based documents
   if (isZipMagic) {
-    const zip = await JSZip.loadAsync(bytes);
+    const zip = await openDocumentArchive(bytes);
     if (zip.file('word/document.xml')) {
       const parsed = await parseDocxBytes(bytes);
       return { ...parsed, detectedFormat: '.docx' };

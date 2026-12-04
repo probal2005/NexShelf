@@ -128,6 +128,7 @@ export async function fetchInternetArchiveBooks(options: {
   query: string;
   category?: ShelfCategory;
   limit?: number;
+  reportErrors?: boolean;
 }): Promise<Book[]> {
   const cleanedQuery = options.query.trim();
   if (!cleanedQuery) return [];
@@ -151,15 +152,16 @@ export async function fetchInternetArchiveBooks(options: {
     const res = await fetch(`https://archive.org/advancedsearch.php?${params.toString()}`, {
       signal: controller.signal,
     });
-    clearTimeout(timeout);
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Catalog returned ${res.status}.`);
     const data = (await res.json()) as InternetArchiveSearchResponse;
     const docs = data.response?.docs || [];
     return docs
       .map((doc) => mapInternetArchiveDoc(doc, options.category))
       .filter((b): b is Book => b !== null);
-  } catch {
-    clearTimeout(timeout);
+  } catch (error) {
+    if (options.reportErrors) throw error;
     return [];
+  } finally {
+    clearTimeout(timeout);
   }
 }

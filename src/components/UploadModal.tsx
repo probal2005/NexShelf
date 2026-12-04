@@ -1,16 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, FileText, Loader2, Upload, X } from 'lucide-react';
-import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { Book, ShelfCategory } from '../types/library';
 import { ART_PERSONAL } from '../data/seedBooks';
-import {
-  parseDocumentBuffer,
-  PRIMARY_BOOK_FORMATS,
-  setPdfWorkerSrc,
-  UPLOAD_FILE_ACCEPT,
-} from '../utils/documentParser';
-
-setPdfWorkerSrc(pdfWorkerUrl);
+import type { ParsedBookDocument } from '../utils/documentParser';
+import { PRIMARY_BOOK_FORMATS, UPLOAD_FILE_ACCEPT } from '../utils/documentFormats';
 
 interface UploadModalProps {
   onAddBook: (book: Book) => Promise<void>;
@@ -41,24 +34,77 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const parserRef = useRef<Worker | null>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+    const previous = document.activeElement;
+    const dialog = dialogRef.current;
+    dialog?.querySelector<HTMLElement>('button')?.focus();
+    return () => {
+      cancelRef.current?.();
+      parserRef.current?.terminate();
+      parserRef.current = null;
+      if (previous instanceof HTMLElement) previous.focus();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, []);
+
+  const handleDialogKey = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      onClose();
+    }
+    if (event.key !== 'Tab') return;
+    const items = [...(dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]'
+    ) ?? [])].filter(item => item.getClientRects().length > 0);
+    const first = items[0];
+    const last = items.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
 
   const processSelectedFile = async (file: File) => {
+    if (parserRef.current) return;
     setErrorMsg(null);
     setParsedMeta(null);
+    if (file.size > 20 * 1024 * 1024) {
+      setErrorMsg('Documents must be 20 MB or smaller.');
+      return;
+    }
     setIsParsing(true);
-
+    let worker: Worker | undefined;
     try {
+      const parser = new Worker(new URL('../utils/documentParser.worker.ts', import.meta.url), { type: 'module' });
+      worker = parser;
+      parserRef.current = parser;
       const buffer = await file.arrayBuffer();
-      const parsed = await parseDocumentBuffer(file.name, buffer);
+      if (parserRef.current !== parser) return;
+      const parsed = await new Promise<ParsedBookDocument>((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error('Import timed out.')), 30_000);
+        parser.onmessage = ({ data }) => {
+          if (!data?.error && !data?.result) return;
+          window.clearTimeout(timer);
+          if (data.error) reject(new Error(data.error));
+          else resolve(data.result);
+        };
+        parser.onerror = event => {
+          window.clearTimeout(timer);
+          reject(new Error(event.message || 'Unable to parse this document.'));
+        };
+        cancelRef.current = () => {
+          window.clearTimeout(timer);
+          reject(new DOMException('Import cancelled.', 'AbortError'));
+        };
+        parser.postMessage({ name: file.name, buffer }, [buffer]);
+      });
+      if (parsed.text.length > 4_000_000) throw new Error('This document contains too much text.');
 
       if (!parsed.text || parsed.text.trim().length < 20) {
         setErrorMsg(
@@ -84,12 +130,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
         format: parsed.detectedFormat,
         words: wordCount,
       });
-    } catch {
-      setErrorMsg(
-        `Unable to parse ${file.name}. Supported formats include .txt, .md, .csv, .docx, .doc, .odt, .rtf, .pages, .pdf, .epub, .html, .htm, .xml, .json, .tex, and other text formats.`
-      );
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Unable to import this document.');
     } finally {
-      setIsParsing(false);
+      worker?.terminate();
+      if (!worker || parserRef.current === worker) {
+        parserRef.current = null;
+        cancelRef.current = null;
+        setIsParsing(false);
+      }
     }
   };
 
@@ -131,6 +180,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
       setErrorMsg('Please enter a book title before shelving.');
       return;
     }
+    if (content.length > 4_000_000) {
+      setErrorMsg('Manuscripts must contain 4 million characters or fewer.');
+      return;
+    }
     if (content.trim().length < 20) {
       setErrorMsg('Please upload a supported document or enter at least 20 characters of manuscript content.');
       return;
@@ -144,7 +197,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
     const estimatedPages = Math.max(90, Math.min(520, Math.round(wordCount / 220) + 90));
 
     const newBook: Book = {
-      id: `personal-${Date.now()}`,
+      id: `personal-${crypto.randomUUID()}`,
       title: title.trim(),
       author: author.trim() || 'Personal Author',
       category,
@@ -161,13 +214,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
       addedAt: Date.now(),
     };
 
-    await onAddBook(newBook);
-    setIsSaving(false);
-    onClose();
+    try {
+      await onAddBook(newBook);
+      onClose();
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Could not save this book.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <div
+      ref={dialogRef}
+      onKeyDown={handleDialogKey}
       role="dialog"
       aria-modal="true"
       aria-labelledby="upload-modal-title"
@@ -354,6 +414,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
               />
             </div>
 
+            {isParsing && (
+              <button type="button" className="underline" onClick={() => cancelRef.current?.()}>Cancel import</button>
+            )}
             {errorMsg && (
               <p role="alert" className="text-xs font-medium text-rose-400">
                 {errorMsg}

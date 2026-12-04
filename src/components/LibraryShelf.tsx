@@ -335,10 +335,9 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
         <div
           style={
             {
-              '--shelf-parallax-depth': `${(3.5 + (shelfIndex % 3) * 0.9).toFixed(1)}px`,
             } as React.CSSProperties
           }
-          className={`shelf-cabinet-3d relative rounded-t-xl border border-b-0 transition-all ${
+          className={`relative rounded-t-xl border border-b-0 transition-all ${
             isDragOver
               ? 'border-amber-400/80 ring-2 ring-amber-400/45 shadow-[0_0_28px_rgba(245,158,11,0.22)]'
               : 'border-white/10'
@@ -441,7 +440,7 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
               onScroll={() => setHoveredSpine(null)}
               className="shelf-scroll shelf-perspective relative z-10 flex items-end overflow-x-auto pt-6 pb-0"
             >
-              <div className="shelf-books-parallax flex items-end gap-2 sm:gap-2.5">
+              <div className="flex items-end gap-2 sm:gap-2.5">
                 {books.map((book) => (
                   <BookSpine
                     key={book.id}

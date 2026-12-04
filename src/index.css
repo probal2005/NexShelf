@@ -153,27 +153,10 @@
   perspective: 1400px;
 }
 
-.shelf-cabinet-3d {
-  transform-style: preserve-3d;
-  transform:
-    rotateX(calc(var(--parallax-y, 0) * -1.1deg))
-    rotateY(calc(var(--parallax-x, 0) * 1.5deg));
-  will-change: transform;
-}
-
 .shelf-lamp-parallax {
   transform: translate3d(
     calc(var(--parallax-x, 0) * -10px),
     calc(var(--parallax-y, 0) * -6px),
-    0
-  );
-  will-change: transform;
-}
-
-.shelf-books-parallax {
-  transform: translate3d(
-    calc(var(--parallax-x, 0) * var(--shelf-parallax-depth, 4px)),
-    calc(var(--parallax-y, 0) * 1.5px),
     0
   );
   will-change: transform;
@@ -197,7 +180,6 @@
 
 .book-spine-btn:hover,
 .book-spine-btn:focus-visible {
-  transform: translateY(-10px) translateZ(18px) rotateX(4deg);
   box-shadow:
     inset 3px 0 8px rgba(255, 255, 255, 0.22),
     inset -4px 0 8px rgba(0, 0, 0, 0.55),
@@ -310,9 +292,7 @@
     transition-duration: 0.01ms !important;
   }
 
-  .shelf-cabinet-3d,
-  .shelf-lamp-parallax,
-  .shelf-books-parallax {
+  .shelf-lamp-parallax {
     transform: none !important;
   }
 }

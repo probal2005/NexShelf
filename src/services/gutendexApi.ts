@@ -110,6 +110,7 @@ export async function fetchGutendexBooks(options: {
   topic?: string;
   category?: ShelfCategory;
   limit?: number;
+  reportErrors?: boolean;
 }): Promise<Book[]> {
   const params = new URLSearchParams();
   params.set('languages', 'en');
@@ -123,31 +124,34 @@ export async function fetchGutendexBooks(options: {
     const res = await fetch(`https://gutendex.com/books/?${params.toString()}`, {
       signal: controller.signal,
     });
-    clearTimeout(timeout);
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Catalog returned ${res.status}.`);
     const data = (await res.json()) as GutendexResponse;
     const items = (data.results || []).slice(0, options.limit ?? 8);
     return items.map((item) => mapGutendexBook(item, options.category));
-  } catch {
-    clearTimeout(timeout);
+  } catch (error) {
+    if (options.reportErrors) throw error;
     return [];
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
-export async function fetchRemoteBookText(textUrl: string): Promise<string | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 11000);
-
-  try {
-    const res = await fetch(`/api/book-text?url=${encodeURIComponent(textUrl)}`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-    if (!res.ok) return null;
-    const text = await res.text();
-    return text.trim().length > 120 ? text : null;
-  } catch {
-    clearTimeout(timeout);
-    return null;
+export async function fetchRemoteBookText(textUrl: string): Promise<string> {
+  const res = await fetch(`/api/book-text?url=${encodeURIComponent(textUrl)}`, {
+    signal: AbortSignal.timeout(12000),
+  }).catch(() => {
+    throw new Error('The archive request could not complete. Showing the offline edition.');
+  });
+  if (!res.ok) {
+    const reason = res.status === 413 ? 'This book exceeds the full-text download limit.' :
+      res.status === 429 ? 'Too many downloads. Please try again shortly.' :
+      res.status === 503 ? 'The book provider is temporarily unavailable.' :
+      'Could not load the full text.';
+    throw new Error(`${reason} Showing the offline edition.`);
   }
+  const text = await res.text();
+  if (text.trim().length <= 120) {
+    throw new Error('The source returned no readable manuscript. Showing the offline edition.');
+  }
+  return text;
 }

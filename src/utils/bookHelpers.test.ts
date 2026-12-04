@@ -495,10 +495,10 @@ test('SHELF_TEXTURES and resolveShelfTexture cover generated shelf theme assets'
   assert.equal(resolveShelfTexture('unknown-theme'), 'ancient-library');
   assert.equal(resolveShelfTexture(undefined), 'ancient-library');
 
-  assert.ok(SHELF_TEXTURES['ancient-library'].imagePath?.endsWith('.jpg'));
-  assert.ok(SHELF_TEXTURES['cozy-cabin'].imagePath?.endsWith('.jpg'));
-  assert.ok(SHELF_TEXTURES['midnight-observatory'].imagePath?.endsWith('.jpg'));
-  assert.ok(SHELF_TEXTURES['botanical-conservatory'].imagePath?.endsWith('.jpg'));
+  assert.ok(SHELF_TEXTURES['ancient-library'].imagePath?.endsWith('.webp'));
+  assert.ok(SHELF_TEXTURES['cozy-cabin'].imagePath?.endsWith('.webp'));
+  assert.ok(SHELF_TEXTURES['midnight-observatory'].imagePath?.endsWith('.webp'));
+  assert.ok(SHELF_TEXTURES['botanical-conservatory'].imagePath?.endsWith('.webp'));
   assert.equal(SHELF_TEXTURES['smoked-walnut'].imagePath, null);
 });
 

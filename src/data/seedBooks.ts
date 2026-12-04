@@ -1,9 +1,9 @@
 import type { Book, ShelfDefinition } from '../types/library';
 
-export const ART_CLASSICS = '/src/assets/images/cover_classic_literature_1795711000448.jpg';
-export const ART_SCIENCE = '/src/assets/images/cover_science_computing_1795711000138.jpg';
-export const ART_PHILOSOPHY = '/src/assets/images/cover_philosophy_history_1795711001540.jpg';
-export const ART_PERSONAL = '/src/assets/images/cover_personal_folio_1795711002891.jpg';
+export const ART_CLASSICS = '/src/assets/images/cover_classic_literature_1795711000448.webp';
+export const ART_SCIENCE = '/src/assets/images/cover_science_computing_1795711000138.webp';
+export const ART_PHILOSOPHY = '/src/assets/images/cover_philosophy_history_1795711001540.webp';
+export const ART_PERSONAL = '/src/assets/images/cover_personal_folio_1795711002891.webp';
 
 export const SHELF_DEFINITIONS: ShelfDefinition[] = [
   {
