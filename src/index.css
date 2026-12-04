@@ -378,3 +378,20 @@
 .reader-text-large {
   font-size: clamp(1.125rem, calc(0.72rem + 0.46vw), 1.375rem);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-settings[open] {
+    animation: workspace-settings-open 160ms ease-out;
+  }
+
+  @keyframes workspace-settings-open {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

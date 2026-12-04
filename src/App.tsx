@@ -167,6 +167,7 @@ export default function App() {
   const [activeBookInitialPage, setActiveBookInitialPage] = useState<number | undefined>(
     undefined
   );
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showReadmeModal, setShowReadmeModal] = useState(false);
   const [showGoalsModal, setShowGoalsModal] = useState(false);
@@ -302,6 +303,7 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       const anyModalOpen =
         Boolean(activeBook) ||
+        settingsOpen ||
         showUploadModal ||
         showReadmeModal ||
         showGoalsModal ||
@@ -356,6 +358,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeBook,
+    settingsOpen,
     showUploadModal,
     showReadmeModal,
     showGoalsModal,
@@ -695,11 +698,6 @@ export default function App() {
     [books]
   );
 
-  const visibleShelves = useMemo(() => {
-    if (activeSection === 'all') return SHELF_DEFINITIONS;
-    return SHELF_DEFINITIONS.filter((s) => s.id === activeSection);
-  }, [activeSection]);
-
   const filteredBooksByShelf = useMemo(() => {
     const map: Record<ShelfCategory, Book[]> = {
       'recently-read': [],
@@ -718,6 +716,14 @@ export default function App() {
     }
     return map;
   }, [books, recentEntries, appliedQuery, shelfSortMap, progressMap]);
+
+  const visibleShelves = useMemo(() => {
+    if (activeSection !== 'all') return SHELF_DEFINITIONS.filter(shelf => shelf.id === activeSection);
+    return SHELF_DEFINITIONS.filter(shelf => {
+      if (shelf.id === 'recently-read') return !appliedQuery.trim() && filteredBooksByShelf[shelf.id].length > 0;
+      return !appliedQuery.trim() || filteredBooksByShelf[shelf.id].length > 0;
+    });
+  }, [activeSection, appliedQuery, filteredBooksByShelf]);
 
   const totalMatchingBooks = useMemo(
     () =>
@@ -848,17 +854,19 @@ export default function App() {
       />
 
       <Navbar
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
+        onOpenLibrary={() => {
+          handleClearSearch();
+          setActiveSection('all');
+          window.scrollTo(0, 0);
+        }}
         onOpenCollections={() => {
           refreshMetadataMaps();
           setShowCollectionsModal(true);
         }}
         collectionsCount={collections.length}
-        collectionsOpen={showCollectionsModal}
         onOpenUpload={() => setShowUploadModal(true)}
-        onOpenGuide={() => setShowReadmeModal(true)}
-        customShelfTitles={shelfOrg.customShelfTitles}
+        settingsOpen={settingsOpen}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <main className="relative z-10 flex-1 pb-16">
@@ -909,6 +917,8 @@ export default function App() {
           dailyLogs={dailyLogs}
           progressRecords={Object.values(progressMap)}
           onOpenGuide={() => setShowReadmeModal(true)}
+          settingsOpen={settingsOpen}
+          onCloseSettings={() => setSettingsOpen(false)}
           quote={literaryQuote}
           isLoadingQuote={isLoadingQuote}
           onRefreshQuote={handleRefreshQuote}
@@ -965,22 +975,6 @@ export default function App() {
           <p>
             NexShelf Digital Library · Catalogs powered by Project Gutenberg, Open Library, Internet Archive, and Google Books.
           </p>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setShowReadmeModal(true)}
-              className="text-slate-300 underline-offset-4 hover:text-amber-300 hover:underline"
-            >
-              Architecture & Shortcuts
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowUploadModal(true)}
-              className="text-slate-300 underline-offset-4 hover:text-amber-300 hover:underline"
-            >
-              Upload Local Book
-            </button>
-          </div>
         </div>
       </footer>
 
