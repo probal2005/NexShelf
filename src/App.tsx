@@ -916,7 +916,7 @@ export default function App() {
         />
 
         {appliedQuery.trim() && (
-          <div className="mx-auto mb-5 max-w-[1380px] px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto mb-5 library-container px-4 sm:px-6 lg:px-8">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
               <span>
                 Showing <strong className="tabular-nums">{totalMatchingBooks}</strong> matching{' '}
@@ -933,7 +933,7 @@ export default function App() {
           </div>
         )}
 
-        <div className="mx-auto max-w-[1380px] space-y-10 px-4 pt-3 sm:px-6 lg:px-8">
+        <div className="mx-auto library-container space-y-10 px-4 pt-3 sm:px-6 lg:px-8">
           {visibleShelves.map((shelf, index) => (
             <LibraryShelf
               key={shelf.id}
@@ -961,7 +961,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-white/10 bg-[#080B13]/90 py-6">
-        <div className="mx-auto flex max-w-[1380px] flex-col items-start justify-between gap-3 px-4 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+        <div className="mx-auto flex library-container flex-col items-start justify-between gap-3 px-4 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <p>
             NexShelf Digital Library · Catalogs powered by Project Gutenberg, Open Library, Internet Archive, and Google Books.
           </p>

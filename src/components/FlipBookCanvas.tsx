@@ -42,9 +42,9 @@ const THEME_CLASSES = {
 };
 
 const FONT_SIZE_CLASSES: Record<FontSizeOption, string> = {
-  small: 'text-[13.5px] leading-[1.7]',
-  medium: 'text-[15.5px] leading-[1.78]',
-  large: 'text-[18px] leading-[1.82]',
+  small: 'reader-text-small leading-[1.7]',
+  medium: 'reader-text-medium leading-[1.78]',
+  large: 'reader-text-large leading-[1.82]',
 };
 
 export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
@@ -272,12 +272,12 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
           className={`font-reader my-2 min-h-0 flex-1 overflow-y-auto sm:my-4 pr-1 select-text cursor-text ${fontClass}`}
         >
           {page.isChapterStart && (
-            <h3 className="reader-page-chapter font-display mb-3.5 text-base font-semibold tracking-wide sm:text-lg">
+            <h3 className="reader-page-chapter font-display mx-auto mb-3.5 max-w-[58ch] text-base font-semibold tracking-wide sm:text-lg">
               {page.chapterTitle}
             </h3>
           )}
 
-          <div className="space-y-3.5">
+          <div className="mx-auto max-w-[66ch] space-y-3.5">
             {page.paragraphs.map((para, idx) => {
               const applyDropCap = page.isChapterStart && idx === 0 && para.length > 40;
               return (
@@ -325,7 +325,7 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
 
   return (
     <div
-      className={`flipbook-stage relative mx-auto flex h-full max-h-[1050px] w-full min-w-0 items-center justify-center ${isMobile ? 'max-w-[740px]' : 'max-w-[1200px]'}`}
+      className={`flipbook-stage relative mx-auto flex h-full max-h-[1050px] w-full min-w-0 items-center justify-center ${isMobile ? 'max-w-[740px]' : 'reader-spread-width'}`}
       onMouseUp={inspectWordSelection}
       onKeyUp={inspectWordSelection}
       onTouchStart={handleTouchStart}

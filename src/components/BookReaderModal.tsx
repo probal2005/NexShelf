@@ -742,7 +742,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
       />
       {/* Top Reader Toolbar */}
       <header className="reader-toolbar relative z-20 shrink-0 border-b border-white/10 bg-[#0B0F19]/90 px-3 py-2 sm:px-6">
-        <div className="reader-toolbar-layout mx-auto flex max-w-[1380px] min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="reader-toolbar-layout mx-auto flex reader-desktop-width min-w-0 flex-wrap items-center justify-between gap-2">
           <div className="reader-heading flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -1065,7 +1065,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
         </div>
 
         {(fetchNotice || speechNotice) && (
-          <div className="mx-auto mt-2 max-w-[1380px] text-xs text-emerald-300">
+          <div className="mx-auto mt-2 reader-desktop-width text-xs text-emerald-300">
             {speechNotice || fetchNotice}
           </div>
         )}
@@ -1074,13 +1074,13 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
       {/* Main Reader Stage */}
       <div
         style={{ filter: environmentPreset.stageFilter }}
-        className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1664px] flex-1 items-center justify-center gap-4 overflow-hidden px-2 py-2 transition-[filter] duration-700 sm:px-6"
+        className="relative z-10 mx-auto flex min-h-0 w-full reader-desktop-width flex-1 items-center justify-center gap-4 overflow-hidden px-2 py-2 transition-[filter] duration-700 sm:px-6"
       >
         {/* Table of Contents & Bookmarks Drawer */}
         {tocOpen && (
           <aside
             aria-label="Table of contents and bookmarks"
-            className="absolute top-3 left-3 bottom-3 z-40 flex w-72 max-w-[calc(100%-1.5rem)] shrink-0 flex-col rounded-xl border border-white/15 bg-[#0B0F19]/95 p-4 shadow-2xl backdrop-blur-xl 2xl:static 2xl:h-full 2xl:max-h-[1050px]"
+            className="absolute top-3 left-3 bottom-3 z-40 flex w-72 max-w-[calc(100%-1.5rem)] shrink-0 flex-col rounded-xl border border-white/15 bg-[#0B0F19]/95 p-4 shadow-2xl backdrop-blur-xl xl:static xl:h-full xl:max-h-[1050px]"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
               <h3 className="font-display text-sm font-semibold text-slate-100">
@@ -1218,7 +1218,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
           <aside
             aria-label="Page notes editor and saved notes"
             data-testid="page-notes-drawer"
-            className="absolute top-3 right-3 bottom-3 z-40 flex w-[calc(100%-1.5rem)] max-w-[344px] shrink-0 flex-col overflow-y-auto rounded-xl border border-white/15 bg-[#0B0F19]/95 p-4 shadow-2xl backdrop-blur-xl 2xl:static 2xl:h-full 2xl:max-h-[1050px] 2xl:w-[344px]"
+            className="absolute top-3 right-3 bottom-3 z-40 flex w-[calc(100%-1.5rem)] max-w-[344px] shrink-0 flex-col overflow-y-auto rounded-xl border border-white/15 bg-[#0B0F19]/95 p-4 shadow-2xl backdrop-blur-xl xl:static xl:h-full xl:max-h-[1050px] xl:w-[344px]"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
               <div className="flex items-center gap-2">
@@ -1395,7 +1395,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
           <aside
             aria-label="Reading preferences and read aloud controls"
             data-testid="reading-preferences-drawer"
-            className="absolute top-3 right-3 bottom-3 z-40 flex w-[calc(100%-1.5rem)] max-w-[344px] shrink-0 flex-col overflow-y-auto rounded-xl border border-white/15 bg-[#0B0F19]/95 p-4 shadow-2xl backdrop-blur-xl 2xl:static 2xl:h-full 2xl:max-h-[1050px] 2xl:w-[344px]"
+            className="absolute top-3 right-3 bottom-3 z-40 flex w-[calc(100%-1.5rem)] max-w-[344px] shrink-0 flex-col overflow-y-auto rounded-xl border border-white/15 bg-[#0B0F19]/95 p-4 shadow-2xl backdrop-blur-xl xl:static xl:h-full xl:max-h-[1050px] xl:w-[344px]"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
               <div className="flex items-center gap-2">
@@ -1652,7 +1652,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
 
       {/* Bottom Progress & Spread Navigation Footer */}
       <footer className="reader-navigation relative z-20 shrink-0 border-t border-white/10 bg-[#0B0F19]/90 px-2 py-2 sm:px-6">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-2 sm:gap-4">
+        <div className="mx-auto flex reader-spread-width items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => handleTurnPage('prev')}

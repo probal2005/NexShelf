@@ -35,7 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0F19]/85 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1380px] items-center justify-between gap-2 px-3 py-3 sm:gap-8 sm:px-6 sm:py-3.5 lg:px-8">
+      <div className="mx-auto flex library-container items-center justify-between gap-2 px-3 py-3 sm:gap-8 sm:px-6 sm:py-3.5 lg:px-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"

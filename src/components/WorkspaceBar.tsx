@@ -177,7 +177,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   return (
     <section
       aria-label="Library catalog search and controls"
-      className="mx-auto max-w-[1380px] px-4 pt-7 pb-4 sm:px-6 lg:px-8"
+      className="mx-auto library-container px-4 pt-7 pb-4 sm:px-6 lg:px-8"
     >
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-xl">
