@@ -50,7 +50,9 @@ import {
   saveLightingSyncPreferences,
   savePersonalBook,
   saveReaderPreferences,
-  saveReadingCollections,
+  updateReadingCollections,
+  subscribeToCollections,
+  hydrateBookmarks,
   saveReadingGoal,
   saveShelfOrganization,
   saveShelfSortPreference,
@@ -100,7 +102,42 @@ const ReadingGoalsModal = lazy(() => import('./components/ReadingGoalsModal').th
 
 export default function App() {
   const [books, setBooks] = useState<Book[]>(SEED_BOOKS);
-  const [listView, setListView] = useState(false);
+  const [listView, setListView] = useState(() => {
+    try { return localStorage.getItem('nexshelf-list-view') === 'true'; } catch { return false; }
+  });
+  const [pendingUpdate, setPendingUpdate] = useState<ServiceWorker | null>(null);
+
+  useEffect(() => {
+    try { localStorage.setItem('nexshelf-list-view', String(listView)); } catch { /* Session preference remains active. */ }
+  }, [listView]);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    let registration: ServiceWorkerRegistration | undefined;
+    let installing: ServiceWorker | null = null;
+    let closed = false;
+    const showUpdate = () => {
+      if (!closed && navigator.serviceWorker.controller && registration?.waiting) setPendingUpdate(registration.waiting);
+    };
+    const watchUpdate = () => {
+      installing?.removeEventListener('statechange', showUpdate);
+      installing = registration?.installing ?? null;
+      installing?.addEventListener('statechange', showUpdate);
+      showUpdate();
+    };
+    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(value => {
+      if (closed) return;
+      registration = value;
+      registration.addEventListener('updatefound', watchUpdate);
+      watchUpdate();
+    }).catch(error => console.error('NexShelf offline setup failed:', error));
+    return () => {
+      closed = true;
+      registration?.removeEventListener('updatefound', watchUpdate);
+      installing?.removeEventListener('statechange', showUpdate);
+    };
+  }, []);
+
   const [activeSection, setActiveSection] = useState<ShelfCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -385,6 +422,7 @@ export default function App() {
         savedRibbons,
         savedCollections,
         downloadedBooks,
+        savedBookmarks,
       ] = await Promise.all([
         loadPersonalBooks(),
         loadRecentlyRead(),
@@ -395,22 +433,24 @@ export default function App() {
         loadAllBookmarkRibbons(),
         loadReadingCollections(),
         loadDownloadedBooks(),
+        hydrateBookmarks(),
       ]);
       if (!cancelled) {
         shelfOverridesRef.current = savedShelfOrg.bookCategoryOverrides;
         setShelfOrg(savedShelfOrg);
         setRibbonsMap(savedRibbons);
         setCollections(savedCollections);
+        setBookmarksMap(savedBookmarks);
         setBooks((prev) =>
           applyShelfOrganization(
-            mergeUniqueBooks(mergeUniqueBooks(downloadedBooks, prev), localBooks),
+            mergeUniqueBooks(mergeUniqueBooks(downloadedBooks.map(book => ({ ...book, sampleContent: book.sampleContent ?? prev.find(item => item.id === book.id)?.content })), prev), localBooks),
             savedShelfOrg.bookCategoryOverrides
           )
         );
         setActiveBook(previous => {
           const cached = downloadedBooks.find(book => book.id === previous?.id);
           return previous && !previous.isFullTextLoaded && cached
-            ? { ...previous, content: cached.content, isFullTextLoaded: true }
+            ? { ...previous, sampleContent: cached.sampleContent ?? previous.content, content: cached.content, isFullTextLoaded: true }
             : previous;
         });
         if (recent.length > 0) {
@@ -578,10 +618,10 @@ export default function App() {
   );
 
   const handleBookContentLoaded = async (book: Book, fullText: string) => {
-    const downloaded = { ...book, content: fullText, isFullTextLoaded: true };
+    const downloaded = { ...book, sampleContent: book.sampleContent ?? book.content, content: fullText, isFullTextLoaded: true };
     await saveDownloadedBook(downloaded);
-    setBooks(previous => previous.map(item => item.id === book.id ? { ...item, content: fullText, isFullTextLoaded: true } : item));
-    setActiveBook(previous => previous?.id === book.id ? { ...previous, content: fullText, isFullTextLoaded: true } : previous);
+    setBooks(previous => previous.map(item => item.id === book.id ? { ...item, sampleContent: downloaded.sampleContent, content: fullText, isFullTextLoaded: true } : item));
+    setActiveBook(previous => previous?.id === book.id ? { ...previous, sampleContent: downloaded.sampleContent, content: fullText, isFullTextLoaded: true } : previous);
     setActiveBookInitialPage(undefined);
   };
 
@@ -604,43 +644,24 @@ export default function App() {
     setReadingGoal(saved);
   };
 
-  const handleCreateCollection = useCallback((name: string) => {
-    setCollections((prev) => {
-      const next = createReadingCollection(name, prev);
-      void saveReadingCollections(next);
-      return next;
+  useEffect(() => subscribeToCollections(() => {
+    void loadReadingCollections().then(setCollections);
+  }), []);
+
+  const changeCollections = useCallback((update: (items: ReadingCollection[]) => ReadingCollection[]) => {
+    void updateReadingCollections(update).then(setCollections).catch(() => {
+      setStorageNotice('Could not save the collection change. Check browser storage and retry.');
     });
   }, []);
 
-  const handleRenameCollection = useCallback(
-    (collectionId: string, nextName: string) => {
-      setCollections((prev) => {
-        const next = renameReadingCollection(prev, collectionId, nextName);
-        void saveReadingCollections(next);
-        return next;
-      });
-    },
-    []
-  );
-
-  const handleDeleteCollection = useCallback((collectionId: string) => {
-    setCollections((prev) => {
-      const next = deleteReadingCollection(prev, collectionId);
-      void saveReadingCollections(next);
-      return next;
-    });
-  }, []);
-
-  const handleToggleBookInCollection = useCallback(
-    (collectionId: string, bookId: string) => {
-      setCollections((prev) => {
-        const next = toggleBookInCollection(prev, collectionId, bookId);
-        void saveReadingCollections(next);
-        return next;
-      });
-    },
-    []
-  );
+  const handleCreateCollection = (name: string) =>
+    changeCollections(items => createReadingCollection(name, items));
+  const handleRenameCollection = (id: string, name: string) =>
+    changeCollections(items => renameReadingCollection(items, id, name));
+  const handleDeleteCollection = (id: string) =>
+    changeCollections(items => deleteReadingCollection(items, id));
+  const handleToggleBookInCollection = (id: string, bookId: string) =>
+    changeCollections(items => toggleBookInCollection(items, id, bookId));
 
   const handleRenameShelf = useCallback(
     (category: ShelfCategory, nextRawTitle: string) => {
@@ -932,8 +953,8 @@ export default function App() {
           progressRecords={Object.values(progressMap)}
           onOpenGuide={() => setShowReadmeModal(true)}
           onLibraryRestored={async () => {
-            const restored = await loadPersonalBooks();
-            setBooks(previous => applyShelfOrganization(mergeUniqueBooks(previous, restored), shelfOverridesRef.current));
+            const [restored, downloads] = await Promise.all([loadPersonalBooks(), loadDownloadedBooks()]);
+            setBooks(previous => applyShelfOrganization(mergeUniqueBooks(mergeUniqueBooks(downloads, previous), restored), shelfOverridesRef.current));
             setCollections(await loadReadingCollections());
             refreshMetadataMaps();
           }}
@@ -1006,6 +1027,21 @@ export default function App() {
           </p>
         </div>
       </footer>
+
+      {pendingUpdate && !activeBook && (
+        <div role="status" className="fixed bottom-3 left-3 z-40 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-3 rounded-lg border border-white/15 bg-slate-950 p-3 text-sm text-slate-100">
+          <span>A NexShelf update is ready.</span>
+          <button type="button" className="font-semibold text-amber-200 underline" onClick={() => {
+            if (pendingUpdate.state === 'activated') {
+              window.location.reload();
+              return;
+            }
+            navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+            pendingUpdate.postMessage('activate-update');
+            setPendingUpdate(null);
+          }}>Update and reload</button>
+        </div>
+      )}
 
       {removedBook && (
         <div role="status" className="fixed inset-x-3 bottom-3 z-50 ml-auto flex max-w-md flex-wrap items-center gap-3 rounded-lg border border-white/15 bg-slate-950 p-3 text-sm shadow-xl">

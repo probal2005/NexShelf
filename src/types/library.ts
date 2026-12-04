@@ -42,6 +42,7 @@ export interface Book {
   subjects?: string[];
   /** Built-in offline text or previously cached/uploaded text */
   content: string;
+  sampleContent?: string;
   /** True once full unabridged text has been downloaded or if local */
   isFullTextLoaded?: boolean;
   isPersonal?: boolean;
@@ -73,6 +74,8 @@ export interface ReadingProgress {
   pageIndex: number;
   totalPages: number;
   furthestPage?: number;
+  lastCountedPage?: number;
+  pagesActuallyRead?: number;
   updatedAt: number;
   notes?: Record<number, PageNote>;
 }
@@ -212,6 +215,7 @@ export interface BookmarkedBookItem {
   book: Book;
   bookmarkedPages: number[];
   ribbonPage: number | null;
+  sampleMarks?: { book: Book; pages: number[]; ribbonPage: number | null };
 }
 
 export type ShelfWeatherPhase =

@@ -457,6 +457,21 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
                                     </button>
                                   ))}
                                 </div>
+                                {item.sampleMarks && (
+                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {[...new Set([...item.sampleMarks.pages, ...(item.sampleMarks.ribbonPage === null ? [] : [item.sampleMarks.ribbonPage])])].map(page => (
+                                      <button
+                                        key={page}
+                                        type="button"
+                                        onClick={() => {
+                                          if (item.sampleMarks) onOpenBookAtPage(item.sampleMarks.book, page);
+                                          onClose();
+                                        }}
+                                        className="rounded border border-white/15 px-2 py-1 text-xs text-slate-200 hover:bg-white/10"
+                                      >Sample p. {page}</button>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
 

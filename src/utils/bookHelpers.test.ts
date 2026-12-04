@@ -28,6 +28,7 @@ import {
   formatFocusDuration,
   formatLocalTimeLabel,
   getBookProgressPercent,
+  getPagesReadFromProgress,
   getNextShelfWeatherMode,
   getRibbonDisplayHorizontalPercent,
   getShelfWeatherProfile,
@@ -776,3 +777,25 @@ test('30-day monthly analytics, duration summaries, streaks, and heatmap week al
 
 
 
+
+
+test('jumping ahead does not increase the measured pages read', () => {
+  const progress = { bookId: 'b1', pageIndex: 80, totalPages: 100, updatedAt: 100 };
+  assert.equal(getPagesReadFromProgress({ ...progress, pagesActuallyRead: 0 }), 0);
+  assert.equal(getPagesReadFromProgress({ ...progress, pagesActuallyRead: 3 }), 3);
+  assert.equal(getPagesReadFromProgress(progress), 80);
+});
+
+test('collections keep sample and full-edition bookmarks separate', () => {
+  const book: Book = {
+    ...SAMPLE_BOOKS[0],
+    isFullTextLoaded: true,
+    textUrl: 'https://www.gutenberg.org/cache/epub/84/pg84.txt',
+    sampleContent: 'Sample text',
+  };
+  const [item] = buildBookmarkedItemsList([book], { b1: [15], 'b1-preview-edition': [1] });
+  assert.deepEqual(item.bookmarkedPages, [15]);
+  assert.deepEqual(item.sampleMarks?.pages, [1]);
+  assert.equal(item.sampleMarks?.book.content, 'Sample text');
+  assert.equal(item.sampleMarks?.book.isFullTextLoaded, false);
+});

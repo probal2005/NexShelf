@@ -164,6 +164,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   const settingsDialog = React.useRef<HTMLDialogElement>(null);
   const settingsHeading = React.useRef<HTMLHeadingElement>(null);
   const analyticsRegion = React.useRef<HTMLDivElement>(null);
+  const [includeDownloads, setIncludeDownloads] = React.useState(true);
   const [status, setStatus] = React.useState('');
   const [busy, setBusy] = React.useState(false);
 
@@ -442,19 +443,23 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                 <section aria-labelledby="settings-data" className="space-y-3 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
                   <h3 id="settings-data" className="flex items-center gap-2 text-lg font-semibold"><CircleHelp className="h-5 w-5 text-amber-300" aria-hidden="true" /> Data &amp; Help</h3>
                   <p className="text-sm text-slate-300">Save your personal books, reading progress, notes, bookmarks, and collections to a file. Restore merges the backup with this library.</p>
+                  <label className="flex items-start gap-2 text-sm text-slate-200">
+                    <input type="checkbox" checked={includeDownloads} onChange={event => setIncludeDownloads(event.target.checked)} className="mt-1 accent-amber-400" />
+                    Include downloaded full editions
+                  </label>
                   <div className="flex flex-wrap gap-3">
                     <button type="button" disabled={busy} className={settingsButtonClass} onClick={async () => {
                       setBusy(true);
                       try {
-                        const url = URL.createObjectURL(new Blob([await exportLibraryBackup()], { type: 'application/json' }));
+                        const url = URL.createObjectURL(new Blob([await exportLibraryBackup(includeDownloads)], { type: 'application/json' }));
                         const link = document.createElement('a');
                         link.href = url;
                         link.download = 'nexshelf-backup.json';
                         link.click();
                         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
                         setStatus('Backup downloaded.');
-                      } catch {
-                        setStatus('Could not create a backup.');
+                      } catch (error) {
+                        setStatus(error instanceof Error ? error.message : 'Could not create a backup.');
                       } finally {
                         setBusy(false);
                       }

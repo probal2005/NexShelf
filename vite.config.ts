@@ -28,8 +28,8 @@ export default defineConfig(() => {
           }
           const assets = [
             '/index.html',
-            ...fs.readdirSync(path.join(distDir, 'assets')).map(name => `/assets/${name}`),
-            ...fs.readdirSync(path.join(distAssets, 'images')).map(name => `/src/assets/images/${name}`),
+            ...fs.readdirSync(path.join(distDir, 'assets')).filter(name => !name.startsWith('pdf')).map(name => `/assets/${name}`),
+            ...fs.readdirSync(path.join(distAssets, 'images')).filter(name => name.endsWith('.webp')).map(name => `/src/assets/images/${name}`),
             '/nexshelf-mark.webp',
             '/nexshelf-icon.png',
           ].sort();

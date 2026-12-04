@@ -301,7 +301,7 @@ export function isTimestampInGoalWindow(
 
 export function getPagesReadFromProgress(progress: ReadingProgress): number {
   if (!progress || progress.totalPages <= 1) return 0;
-  return Math.max(0, Math.min(progress.pageIndex, progress.totalPages - 1));
+  return Math.max(0, Math.min(progress.pagesActuallyRead ?? progress.pageIndex, progress.totalPages - 1));
 }
 
 export function computeReadingGoalSummary(
@@ -1670,6 +1670,10 @@ export function setBookCollectionMemberships(
   });
 }
 
+export function getBookEditionId(book: Book): string {
+  return book.textUrl && !book.isFullTextLoaded ? `${book.id}-preview-edition` : book.id;
+}
+
 export function buildBookmarkedItemsList(
   books: Book[],
   bookmarksMap: Record<string, number[]>,
@@ -1677,19 +1681,28 @@ export function buildBookmarkedItemsList(
 ): BookmarkedBookItem[] {
   const result: BookmarkedBookItem[] = [];
   for (const book of books) {
-    const pages = Array.isArray(bookmarksMap[book.id])
-      ? [...bookmarksMap[book.id]].sort((a, b) => a - b)
+    const editionId = getBookEditionId(book);
+    const pages = Array.isArray(bookmarksMap[editionId])
+      ? [...bookmarksMap[editionId]].sort((a, b) => a - b)
       : [];
-    const ribbon = ribbonsMap[book.id];
+    const ribbon = ribbonsMap[editionId];
     const ribbonPage =
       ribbon && typeof ribbon.markedPageIndex === 'number'
         ? ribbon.markedPageIndex
         : null;
-    if (pages.length > 0 || ribbonPage !== null) {
+    const sample = book.isFullTextLoaded && book.textUrl && book.sampleContent
+      ? { ...book, isFullTextLoaded: false, content: book.sampleContent }
+      : null;
+    const sampleId = sample && getBookEditionId(sample);
+    const samplePages = sampleId ? bookmarksMap[sampleId] ?? [] : [];
+    const sampleRibbon = sampleId ? ribbonsMap[sampleId]?.markedPageIndex ?? null : null;
+    if (pages.length > 0 || ribbonPage !== null || samplePages.length > 0 || sampleRibbon !== null) {
       result.push({
         book,
         bookmarkedPages: pages,
         ribbonPage,
+        ...(sample && (samplePages.length > 0 || sampleRibbon !== null)
+          ? { sampleMarks: { book: sample, pages: samplePages, ribbonPage: sampleRibbon } } : {}),
       });
     }
   }

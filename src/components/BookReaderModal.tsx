@@ -65,6 +65,7 @@ import {
   saveBookmarkRibbon,
   saveBookPageNote,
   saveBookProgress,
+  recordBookPageTurn,
   toggleBookBookmark,
 } from '../services/storageService';
 import {
@@ -119,12 +120,14 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   const [fetchNotice, setFetchNotice] = useState<string | null>(null);
   const [deletingBook, setDeletingBook] = useState(false);
 
-  const [bookmarks, setBookmarks] = useState<number[]>(() => getBookBookmarks(book.id));
+  const previewEdition = Boolean(book.textUrl && !book.isFullTextLoaded);
+  const positionId = previewEdition ? `${book.id}-preview-edition` : book.id;
+  const [bookmarks, setBookmarks] = useState<number[]>(() => getBookBookmarks(positionId));
   const [pageNotes, setPageNotes] = useState<Record<number, PageNote>>(() =>
-    getBookPageNotes(book.id)
+    getBookPageNotes(positionId)
   );
   const [ribbonState, setRibbonState] = useState<BookmarkRibbonState>(() => ({
-    bookId: book.id,
+    bookId: positionId,
     markedPageIndex: null,
     horizontalPercent: 50,
     dropPx: RIBBON_MIN_DROP_PX,
@@ -175,8 +178,6 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     [book.content, book.title]
   );
 
-  const previewEdition = Boolean(book.textUrl && !book.isFullTextLoaded);
-  const positionId = previewEdition ? `${book.id}-preview-edition` : book.id;
   const [pageIndex, setPageIndex] = useState<number>(() => {
     if (typeof initialPage === 'number' && Number.isFinite(initialPage)) {
       return clampPageIndex(initialPage, paginated.pages.length, isMobile);
@@ -200,10 +201,10 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   // Hydrate page notes from ReadingProgress metadata (including IndexedDB) when book opens
   useEffect(() => {
     let cancelled = false;
-    setPageNotes(getBookPageNotes(book.id));
+    setPageNotes(getBookPageNotes(positionId));
     void loadAllReadingProgressFromDb().then((allProgress) => {
       if (cancelled) return;
-      const dbNotes = allProgress[book.id]?.notes;
+      const dbNotes = allProgress[positionId]?.notes;
       if (dbNotes) {
         setPageNotes({ ...dbNotes });
       }
@@ -211,7 +212,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [book.id]);
+  }, [positionId]);
 
   // Keep noteTargetPage aligned to visible spread when turning pages
   useEffect(() => {
@@ -241,20 +242,20 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   useEffect(() => {
     let cancelled = false;
     setRibbonState({
-      bookId: book.id,
+      bookId: positionId,
       markedPageIndex: null,
       horizontalPercent: 50,
       dropPx: RIBBON_MIN_DROP_PX,
       updatedAt: 0,
     });
-    void loadBookmarkRibbon(book.id).then((saved) => {
+    void loadBookmarkRibbon(positionId).then((saved) => {
       if (cancelled || !saved) return;
       setRibbonState(saved);
     });
     return () => {
       cancelled = true;
     };
-  }, [book.id]);
+  }, [positionId]);
 
   // Reset Focus Session elapsed time when switching books and flush remainder on unmount
   useEffect(() => {
@@ -384,6 +385,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     }
     playPageFlipSound(preferences.soundMuted);
     setFlipDirection(direction);
+    recordBookPageTurn(positionId, pageIndex, nextIdx, paginated.pages.length);
     setPageIndex(nextIdx);
 
     window.setTimeout(() => {
@@ -519,6 +521,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
         if (autoTurnRef.current && nextIdx !== targetIdx) {
           playPageFlipSound(preferences.soundMuted);
           setFlipDirection('next');
+          recordBookPageTurn(positionId, targetIdx, nextIdx, paginated.pages.length);
           setPageIndex(nextIdx);
           window.setTimeout(() => {
             setFlipDirection(null);
@@ -613,7 +616,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   });
 
   const handleToggleBookmark = () => {
-    const updated = toggleBookBookmark(book.id, pageIndex);
+    const updated = toggleBookBookmark(positionId, bookmarkedPageOnSpread ?? pageIndex);
     setBookmarks(updated);
     onProgressChange?.();
   };
@@ -625,7 +628,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   }) => {
     playPageFlipSound(preferences.soundMuted);
     const updated: BookmarkRibbonState = {
-      bookId: book.id,
+      bookId: positionId,
       markedPageIndex: next.markedPageIndex,
       horizontalPercent: next.horizontalPercent,
       dropPx: next.dropPx,
@@ -676,7 +679,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   const handleSavePageNote = (e: React.FormEvent) => {
     e.preventDefault();
     const updated = saveBookPageNote(
-      book.id,
+      positionId,
       noteTargetPage,
       paginated.pages.length,
       noteDraft
@@ -686,7 +689,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   };
 
   const handleDeletePageNote = (targetPage: number) => {
-    const updated = deleteBookPageNote(book.id, targetPage);
+    const updated = deleteBookPageNote(positionId, targetPage);
     setPageNotes(updated?.notes ? { ...updated.notes } : {});
     if (targetPage === noteTargetPage) {
       setNoteDraft('');
@@ -697,22 +700,22 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   const sortedNotes = useMemo(
     () =>
       listSortedPageNotes({
-        bookId: book.id,
+        bookId: positionId,
         pageIndex,
         totalPages: paginated.pages.length,
         updatedAt: 0,
         notes: pageNotes,
       }),
-    [book.id, pageIndex, pageNotes, paginated.pages.length]
+    [positionId, pageIndex, pageNotes, paginated.pages.length]
   );
 
   const hasNoteOnVisibleSpread =
     Boolean(pageNotes[pageIndex]) ||
     (!isMobile && Boolean(pageNotes[pageIndex + 1]));
 
-  const isCurrentBookmarked =
-    bookmarks.includes(pageIndex) ||
-    (!isMobile && bookmarks.includes(pageIndex + 1));
+  const bookmarkedPageOnSpread = bookmarks.includes(pageIndex) ? pageIndex :
+    !isMobile && bookmarks.includes(pageIndex + 1) ? pageIndex + 1 : null;
+  const isCurrentBookmarked = bookmarkedPageOnSpread !== null;
 
   const totalPages = paginated.pages.length;
   const maxSpreadStart = isMobile

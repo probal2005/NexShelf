@@ -5,12 +5,18 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(self.NEXSHELF_SHELL_ASSETS)));
 });
 
+self.addEventListener('message', event => {
+  if (event.data === 'activate-update') event.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener('activate', event => {
   event.waitUntil(Promise.all([
     self.clients.claim(),
-    caches.keys().then(names => Promise.all(names
-      .filter(name => name.startsWith('nexshelf-shell-') && name !== cacheName)
-      .map(name => caches.delete(name)))),
+    caches.keys().then(names => {
+      const previous = names.filter(name => name.startsWith('nexshelf-shell-') && name !== cacheName);
+      // Existing tabs can still request lazy assets from the previous version.
+      return Promise.all(previous.slice(0, -1).map(name => caches.delete(name)));
+    }),
   ]));
 });
 
@@ -20,8 +26,17 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate' && url.pathname === '/') {
-    event.respondWith(fetch(request).catch(() => caches.open(cacheName).then(cache => cache.match('/index.html'))));
-  } else if (self.NEXSHELF_SHELL_ASSETS.includes(url.pathname) && url.pathname !== '/index.html') {
-    event.respondWith(caches.open(cacheName).then(async cache => await cache.match(url.pathname) || fetch(request)));
+    // Serve HTML and hashed modules from the same version until the reader accepts the update.
+    event.respondWith(caches.open(cacheName).then(async cache => await cache.match('/index.html') || fetch(request)));
+  } else if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/src/assets/images/') ||
+             (self.NEXSHELF_SHELL_ASSETS.includes(url.pathname) && url.pathname !== '/index.html')) {
+    event.respondWith(caches.open(cacheName).then(async cache => {
+      const cached = await cache.match(request) ||
+        (url.pathname.startsWith('/assets/') && await caches.match(request));
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone()).catch(() => {});
+      return response;
+    }));
   }
 });
