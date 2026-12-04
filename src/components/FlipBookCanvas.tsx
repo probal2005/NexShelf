@@ -167,7 +167,7 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
     if (page.kind === 'frontispiece') {
       return (
         <div
-          className={`relative flex h-full flex-col items-center justify-between p-6 text-center sm:p-8 ${theme.surface} ${theme.text}`}
+          className={`relative flex h-full flex-col items-center gap-3 overflow-y-auto p-4 text-center sm:p-6 ${theme.surface} ${theme.text}`}
         >
           {pageNote && (
             <button
@@ -189,9 +189,9 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
             </p>
           </div>
 
-          <div className="my-3 flex flex-col items-center">
+          <div className="my-auto flex shrink-0 flex-col items-center">
             <div
-              className={`relative h-48 w-36 overflow-hidden rounded border shadow-md sm:h-56 sm:w-44 ${theme.border}`}
+              className={`relative aspect-[3/4] w-[clamp(5rem,26dvh,12rem)] overflow-hidden rounded border shadow-md ${theme.border}`}
             >
               <img
                 src={coverSrc}
@@ -238,11 +238,11 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
 
     return (
       <div
-        className={`relative flex h-full flex-col justify-between px-7 py-6 sm:px-11 sm:py-7 ${theme.surface} ${theme.text}`}
+        className={`relative flex h-full min-h-0 flex-col justify-between px-5 py-3 sm:px-9 sm:py-5 ${theme.surface} ${theme.text}`}
       >
         {/* Running header */}
         <div
-          className={`flex items-center justify-between gap-2 border-b pb-2.5 text-[11px] tracking-wider uppercase select-none ${theme.border} ${theme.muted}`}
+          className={`reader-page-running-header flex items-center justify-between gap-2 border-b pb-2.5 text-[11px] tracking-wider uppercase select-none ${theme.border} ${theme.muted}`}
         >
           <span className="min-w-0 truncate font-medium">
             {side === 'left' ? book.title : page.chapterTitle}
@@ -269,10 +269,10 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
         <div
           data-book-text="true"
           data-testid={`flipbook-page-prose-${side}`}
-          className={`font-reader my-4 flex-1 overflow-y-auto pr-1 select-text cursor-text ${fontClass}`}
+          className={`font-reader my-2 min-h-0 flex-1 overflow-y-auto sm:my-4 pr-1 select-text cursor-text ${fontClass}`}
         >
           {page.isChapterStart && (
-            <h3 className="font-display mb-3.5 text-base font-semibold tracking-wide sm:text-lg">
+            <h3 className="reader-page-chapter font-display mb-3.5 text-base font-semibold tracking-wide sm:text-lg">
               {page.chapterTitle}
             </h3>
           )}
@@ -312,7 +312,7 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
 
         {/* Running footer */}
         <div
-          className={`flex items-center justify-between border-t pt-2 text-[11px] ${theme.border} ${theme.muted}`}
+          className={`reader-page-running-footer flex items-center justify-between border-t pt-2 text-[11px] ${theme.border} ${theme.muted}`}
         >
           <span>{book.author}</span>
           <span className="tabular-nums">
@@ -325,7 +325,7 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
 
   return (
     <div
-      className="flipbook-stage relative mx-auto flex w-full max-w-[1060px] items-center justify-center"
+      className={`flipbook-stage relative mx-auto flex h-full max-h-[1050px] w-full min-w-0 items-center justify-center ${isMobile ? 'max-w-[740px]' : 'max-w-[1200px]'}`}
       onMouseUp={inspectWordSelection}
       onKeyUp={inspectWordSelection}
       onTouchStart={handleTouchStart}
@@ -338,7 +338,7 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
       {/* Hardcover outer casing */}
       <div
         ref={spreadRef}
-        className={`flipbook-spread relative flex w-full rounded-xl p-2 sm:p-3 ${theme.coverBg}`}
+        className={`flipbook-spread relative flex h-full w-full min-w-0 rounded-xl p-1.5 sm:p-3 ${theme.coverBg}`}
       >
         {/* Physical Interactive Silk Bookmark Ribbon */}
         <BookmarkRibbon
@@ -352,12 +352,12 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
         />
 
         <div
-          className={`relative grid w-full overflow-hidden rounded-lg ${
-            isMobile ? 'h-[500px] grid-cols-1' : 'h-[560px] grid-cols-2'
+          className={`relative grid h-full w-full min-w-0 overflow-hidden rounded-lg ${
+            isMobile ? 'grid-cols-1' : 'grid-cols-2'
           }`}
         >
           {/* Left Page (or single active page on mobile) */}
-          <div className="relative h-full overflow-hidden">
+          <div className="relative h-full min-h-0 min-w-0 overflow-hidden">
             {renderPageContent(leftPage, 'left')}
             {!isMobile && (
               <div
@@ -382,7 +382,7 @@ export const FlipBookCanvas: React.FC<FlipBookCanvasProps> = ({
 
           {/* Right Page (Desktop 2-page spread) */}
           {!isMobile && (
-            <div className={`relative h-full overflow-hidden border-l ${theme.border}`}>
+            <div className={`relative h-full min-h-0 min-w-0 overflow-hidden border-l ${theme.border}`}>
               {renderPageContent(rightPage, 'right')}
               <div
                 aria-hidden="true"

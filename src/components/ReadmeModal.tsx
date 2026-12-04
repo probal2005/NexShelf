@@ -33,7 +33,7 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
       aria-labelledby="readme-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
     >
-      <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/15 bg-[#0E1422] p-6 shadow-2xl">
+      <div className="max-h-[88dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/15 bg-[#0E1422] p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div>
             <p className="text-xs font-medium tracking-widest text-amber-400 uppercase">

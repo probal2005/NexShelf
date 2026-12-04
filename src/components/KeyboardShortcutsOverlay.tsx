@@ -176,7 +176,7 @@ export const KeyboardShortcutsOverlay: React.FC<KeyboardShortcutsOverlayProps> =
       data-testid="keyboard-shortcuts-overlay"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md"
     >
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-amber-500/25 bg-[#0B101C] shadow-2xl">
+      <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-amber-500/25 bg-[#0B101C] shadow-2xl">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-6 pt-5 pb-3.5">
           <div>
             <p className="flex items-center gap-1.5 text-xs font-medium tracking-widest text-amber-400 uppercase">

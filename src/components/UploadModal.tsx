@@ -233,7 +233,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
       aria-labelledby="upload-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
     >
-      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0E1422] shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0E1422] shadow-2xl">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-6 pt-5 pb-4">
           <div>
             <h2 id="upload-modal-title" className="font-display text-xl font-semibold text-slate-100">
@@ -253,8 +253,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
             {/* File Dropzone + Sample Helper */}
             <div
               data-testid="upload-file-dropzone"

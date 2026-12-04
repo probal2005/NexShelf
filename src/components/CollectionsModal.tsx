@@ -133,7 +133,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md sm:p-6"
     >
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0B0F19] text-slate-100 shadow-2xl">
+      <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0B0F19] text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 bg-[#0D1322] px-5 py-4">
           <div className="flex items-center gap-3">
@@ -165,11 +165,11 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
         </div>
 
         {/* Two-Pane Body */}
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
           {/* Left Pane: Folders & Create Form */}
           <aside
             aria-label="Collection folders"
-            className="flex w-full shrink-0 flex-col border-b border-white/10 bg-[#090D16] p-4 md:w-72 md:border-r md:border-b-0"
+            className="flex w-full shrink-0 flex-col border-b border-white/10 bg-[#090D16] p-4 md:w-72 md:overflow-y-auto md:border-r md:border-b-0"
           >
             <p className="mb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
               Folders &amp; Lists
@@ -337,7 +337,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
           </aside>
 
           {/* Right Pane: Bookmarked Volumes & Folder Grouping */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-5">
+          <div className="flex flex-col p-5 md:min-h-0 md:flex-1 md:overflow-y-auto">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
               <div>
                 <h3

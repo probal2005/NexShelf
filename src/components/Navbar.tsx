@@ -51,7 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Zone 2: Clean Single-Line Nav Links */}
         <nav
           aria-label="Library shelves"
-          className="hidden items-center gap-5 lg:gap-6 md:flex"
+          className="hidden min-w-0 items-center gap-4 lg:flex xl:gap-6"
         >
           {navItems.map((item) => {
             const isActive = activeSection === item.id && !collectionsOpen;
@@ -60,13 +60,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectSection(item.id)}
-                className={`relative py-1 text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-400 ${
+                className={`relative min-w-0 py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-400 ${
                   isActive
                     ? 'text-amber-400'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {item.label}
+                <span className="block truncate">{item.label}</span>
                 {isActive && (
                   <span
                     aria-hidden="true"
@@ -117,7 +117,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={onOpenCollections}
             data-testid="nav-collections-mobile-btn"
             aria-label="Open Collections"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-[11px] font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors hover:border-amber-400/45 hover:text-amber-200 md:hidden"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-[11px] font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors hover:border-amber-400/45 hover:text-amber-200 lg:hidden"
           >
             <Folder className="h-3 w-3 text-amber-400" aria-hidden="true" />
             <span>Collections</span>

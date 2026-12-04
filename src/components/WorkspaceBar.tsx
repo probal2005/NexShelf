@@ -536,7 +536,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
           <button
             type="button"
             onClick={onOpenGuide}
-            className="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-slate-300 whitespace-nowrap transition-colors hover:bg-white/10 md:hidden"
+            className="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-slate-300 whitespace-nowrap transition-colors hover:bg-white/10 lg:hidden"
           >
             Guide
           </button>

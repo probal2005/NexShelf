@@ -137,7 +137,7 @@ export const ReadingGoalsModal: React.FC<ReadingGoalsModalProps> = ({
       aria-labelledby="reading-goals-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/15 bg-[#0E1422] p-6 shadow-2xl">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/15 bg-[#0E1422] p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div>
             <h2
