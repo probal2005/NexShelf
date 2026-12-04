@@ -94,7 +94,6 @@ export const BookSpine: React.FC<BookSpineProps> = ({
         onMouseLeave={() => notifyHover(false)}
         onFocus={() => notifyHover(true)}
         onBlur={() => notifyHover(false)}
-        aria-label={`Open ${book.title} ${surname}`}
         aria-description={`By ${book.author}`}
         style={{
           height: `${heightPx}px`,
@@ -131,6 +130,7 @@ export const BookSpine: React.FC<BookSpineProps> = ({
           )}
         </div>
 
+        <span className="sr-only">Open </span>
         {/* Vertical embossed book title */}
         <div className="my-2 flex flex-1 items-center justify-center overflow-hidden">
           <span

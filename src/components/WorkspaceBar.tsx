@@ -418,7 +418,6 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     <button
                       type="button"
                       onClick={() => openFromSettings(onOpenReadingGoals)}
-                      aria-label={`Reading Goals: ${goalSummary.pagesRead} of ${goalSummary.targetPages} pages, ${goalSummary.pagesRead}/${goalSummary.targetPages}p`}
                       className={settingsButtonClass}
                     >
                       <BookOpen className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
