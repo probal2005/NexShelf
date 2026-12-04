@@ -1074,7 +1074,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
       {/* Main Reader Stage */}
       <div
         style={{ filter: environmentPreset.stageFilter }}
-        className="relative z-10 flex min-h-0 flex-1 items-center justify-center gap-4 overflow-hidden px-2 py-2 transition-[filter] duration-700 sm:px-6"
+        className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1664px] flex-1 items-center justify-center gap-4 overflow-hidden px-2 py-2 transition-[filter] duration-700 sm:px-6"
       >
         {/* Table of Contents & Bookmarks Drawer */}
         {tocOpen && (
