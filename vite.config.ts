@@ -26,6 +26,10 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const pdfPackage = path.resolve(import.meta.dirname, 'node_modules/pdfjs-dist');
+          for (const directory of ['cmaps', 'standard_fonts', 'iccs', 'wasm']) {
+            fs.cpSync(path.join(pdfPackage, directory), path.join(distDir, 'pdf-resources', directory), { recursive: true });
+          }
           const assets = [
             '/index.html',
             ...fs.readdirSync(path.join(distDir, 'assets')).filter(name => !name.startsWith('pdf')).map(name => `/assets/${name}`),

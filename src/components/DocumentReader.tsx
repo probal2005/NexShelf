@@ -1,5 +1,5 @@
 import { useDocumentScroll } from '../utils/useDocumentScroll';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, ChevronLeft, ChevronRight, Download, StickyNote, Trash2, X } from 'lucide-react';
 import type { Book, ReadingCollection } from '../types/library';
 import { getBookBookmarks, getBookPageNotes, getBookProgress, recordBookPageTurn, saveBookPageNote, saveBookProgress, toggleBookBookmark } from '../services/storageService';
@@ -32,12 +32,31 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
   const [deleting, setDeleting] = useState(false);
   const pageCount = layout?.pages.length ?? 1;
   const current = Math.max(0, Math.min(page, pageCount - 1));
-  const trackScroll = useDocumentScroll(book.id, current, onClose);
+  const pendingFragment = useRef('');
+  const trackScroll = useDocumentScroll(book.id, current, onClose, (target, fragment) => {
+    if (target >= 0 && target < pageCount && target !== current) {
+      pendingFragment.current = fragment;
+      setPage(target);
+    }
+  });
+  const stage = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const size = layout?.kind === 'epub' ? layout.sizes[current] : undefined;
+  const scale = size && viewport.width > 0 && viewport.height > 0
+    ? Math.min(1, viewport.width / size.width, viewport.height / size.height) : 1;
+
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setViewport({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [size]);
   const sourceRef = useCallback((element: HTMLDivElement | null) => {
     if (element) trackScroll(element);
   }, [trackScroll]);
   const content = layout?.pages[current] ?? '';
-  const frame = useMemo(() => layout?.kind === 'html' ? isolatedDocument(content) : '', [layout?.kind, content]);
+  const frame = useMemo(() => layout?.kind === 'epub' ? content : layout?.kind === 'html' ? isolatedDocument(content) : '', [layout?.kind, content]);
   const number = new Intl.NumberFormat(language);
 
   useEffect(() => {
@@ -59,7 +78,7 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
   useEffect(() => { setNote(getBookPageNotes(book.id)[current]?.text ?? ''); }, [book.id, current]);
 
   const button = 'inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-white/15 p-2 text-slate-100 hover:bg-white/10 disabled:opacity-40';
-  const mode = layout?.kind === 'html' ? 'Formatted preview' : layout?.kind === 'source' ? 'Source view' : 'Extracted text';
+  const mode = layout?.kind === 'epub' ? 'Original EPUB layout' : layout?.kind === 'html' ? 'Formatted preview' : layout?.kind === 'source' ? 'Source view' : 'Extracted text';
 
   return (
     <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={book.title}
@@ -147,11 +166,27 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
         </div>
       )}
       {!layout ? <p className="p-4" role="status">{t('Opening document…')}</p> : frame ? (
-        <iframe key={current} title={t('Formatted preview')} srcDoc={frame} sandbox="allow-same-origin" tabIndex={0}
-          onLoad={event => {
-            const { contentWindow, contentDocument } = event.currentTarget;
-            if (contentWindow && contentDocument) trackScroll(contentWindow, contentDocument);
-          }} className="w-full min-h-0 flex-1 border-0 bg-[#fffdf7]" />
+        <div ref={stage} className={size ? 'grid min-h-0 flex-1 place-items-center overflow-hidden' : 'flex min-h-0 flex-1'}>
+          <div className={size ? 'relative shrink-0 overflow-hidden' : 'flex min-h-0 min-w-0 flex-1'}
+            style={size ? { width: size.width * scale, height: size.height * scale } : undefined}>
+            <iframe key={current} title={t(layout?.kind === 'epub' ? 'Original EPUB layout' : 'Formatted preview')}
+              srcDoc={frame} sandbox="allow-same-origin" tabIndex={0}
+              style={size ? { width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: 'top left' } : undefined}
+              onLoad={event => {
+                const { contentWindow, contentDocument } = event.currentTarget;
+                if (!contentWindow || !contentDocument) return;
+                trackScroll(contentWindow, contentDocument);
+                const fragment = pendingFragment.current;
+                pendingFragment.current = '';
+                if (fragment) {
+                  let id = fragment;
+                  try { id = decodeURIComponent(fragment); } catch { /* Use the literal fragment. */ }
+                  contentDocument.getElementById(id)?.scrollIntoView();
+                }
+              }}
+              className={size ? 'absolute top-0 left-0 border-0 bg-white' : 'min-h-0 w-full flex-1 border-0 bg-white'} />
+          </div>
+        </div>
       ) : (
         <div key={current} ref={sourceRef} className="min-h-0 flex-1 overflow-auto p-4 sm:p-6" tabIndex={0} aria-label={t(mode)}>
           {layout.kind === 'extract' && <p className="mb-4 text-sm text-amber-200">{t(content ? 'This format is best viewed in its original app.' : 'No in-browser preview is available for this file.')}</p>}

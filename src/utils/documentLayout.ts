@@ -1,9 +1,12 @@
+import type { EpubPageSize } from './originalEpub';
 import bengaliFont from '@fontsource-variable/noto-sans-bengali/files/noto-sans-bengali-bengali-wght-normal.woff2?inline';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { decodeDocumentText, originalBytes, type OriginalDocument } from './documentSource';
 
-export type DocumentLayout = { kind: 'html' | 'source' | 'extract'; pages: string[] };
+export type DocumentLayout =
+  | { kind: 'html' | 'source' | 'extract'; pages: string[] }
+  | { kind: 'epub'; pages: string[]; sizes: (EpubPageSize | undefined)[] };
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
@@ -148,9 +151,9 @@ export async function prepareDocumentLayout(document: OriginalDocument, extracte
   const format = document.format;
   try {
     if (format === '.epub') {
-      const { parseEpubBytes } = await import('./documentParser');
-      const { chapters } = await parseEpubBytes(bytes, true);
-      if (chapters?.length) return { kind: 'html', pages: chapters };
+      const { openOriginalEpub } = await import('./originalEpub');
+      const { pages, sizes } = await openOriginalEpub(bytes);
+      return { kind: 'epub', pages, sizes };
     }
     if (format === '.docx') {
       const { openDocumentArchive } = await import('./documentParser');
@@ -194,6 +197,6 @@ export async function prepareDocumentLayout(document: OriginalDocument, extracte
     }
     return { kind: 'source', pages: [source] };
   } catch {
-    return { kind: 'extract', pages: [extracted] };
+    return { kind: 'extract', pages: [format === '.epub' ? '' : extracted] };
   }
 }

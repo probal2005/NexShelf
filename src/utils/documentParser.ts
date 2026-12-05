@@ -1,4 +1,4 @@
-import { bytesToBase64, decodeDocumentText } from './documentSource';
+import { decodeDocumentText } from './documentSource';
 import JSZip from 'jszip';
 
 const MAX_ARCHIVE_BYTES = 24 * 1024 * 1024;
@@ -891,8 +891,7 @@ function resolveRelativePath(baseDir: string, rel: string): string {
   return resolved.join('/');
 }
 
-export async function parseEpubBytes(bytes: Uint8Array, includeLayout = false): Promise<{
-  chapters?: string[];
+export async function parseEpubBytes(bytes: Uint8Array): Promise<{
   text: string;
   suggestedTitle?: string;
   suggestedAuthor?: string;
@@ -948,53 +947,10 @@ export async function parseEpubBytes(bytes: Uint8Array, includeLayout = false): 
   }
 
   const chapterTexts: string[] = [];
-  const chapters: string[] = [];
-  const images = new Map<string, string>();
-  let layoutSize = 0;
-  const stylesheets = new Map<string, string>();
   for (const path of chapterPaths) {
     const file = zip.file(path);
     if (!file) continue;
     const html = await file.text();
-    if (includeLayout) {
-      const directory = path.slice(0, Math.max(0, path.lastIndexOf('/')));
-      const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? html;
-      const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '';
-      const styles: string[] = head.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi) ?? [];
-      for (const [tag] of head.matchAll(/<link\b[^>]*>/gi)) {
-        if (!/\brel=["']stylesheet["']/i.test(tag)) continue;
-        const href = tag.match(/\bhref=["']([^"']+)["']/i)?.[1];
-        if (!href) continue;
-        let asset: string;
-        try { asset = resolveRelativePath(directory, decodeURIComponent(href)); }
-        catch { continue; }
-        if (!stylesheets.has(asset)) {
-          const css = await zip.file(asset)?.text();
-          if (css === undefined) continue;
-          stylesheets.set(asset, `<style>${css.replace(/<(?=\/style)/gi, '\\3c ')}</style>`);
-        }
-        styles.push(stylesheets.get(asset)!);
-      }
-      const replacements = new Map<string, string>();
-      for (const match of body.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)) {
-        const source = match[1];
-        let asset: string;
-        try { asset = resolveRelativePath(directory, decodeURIComponent(source)); }
-        catch { continue; }
-        const extension = asset.match(/\.(png|jpe?g|gif|webp|avif)$/i)?.[1]?.toLowerCase();
-        if (!extension) continue;
-        if (!images.has(asset)) {
-          const image = await zip.file(asset)?.read();
-          if (!image || images.size >= 300) continue;
-          images.set(asset, `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${bytesToBase64(image)}`);
-        }
-        replacements.set(match[0], match[0].replace(source, images.get(asset)!));
-      }
-      const chapter = styles.join('') + body.replace(/<img\b[^>]*>/gi, tag => replacements.get(tag) ?? tag);
-      layoutSize += chapter.length;
-      if (layoutSize > MAX_ARCHIVE_BYTES) throw new Error('EPUB rendering exceeds the preview limit.');
-      chapters.push(chapter);
-    }
     const parsed = parseHtmlText(html);
     if (parsed.text.trim().length > 0) {
       chapterTexts.push(parsed.text);
@@ -1002,7 +958,6 @@ export async function parseEpubBytes(bytes: Uint8Array, includeLayout = false): 
   }
 
   return {
-    ...(includeLayout ? { chapters } : {}),
     text: normalizeExtractedText(chapterTexts.join('\n\n')),
     suggestedTitle,
     suggestedAuthor,

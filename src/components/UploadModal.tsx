@@ -36,7 +36,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
   const [parsedMeta, setParsedMeta] = useState<{
     filename: string;
     format: string;
-    preview: 'pdf' | 'html' | 'source' | 'extract' | 'unavailable';
+    preview: 'pdf' | 'html' | 'epub' | 'source' | 'extract' | 'unavailable';
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -89,7 +89,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
     }
     const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? '';
     if (!file.size || (!SUPPORTED_UPLOAD_EXTENSIONS.some(format => format === extension) &&
-      !file.type.startsWith('text/') && file.type !== 'application/pdf')) {
+      !file.type.startsWith('text/') && !['application/pdf', 'application/epub+zip'].includes(file.type))) {
       setErrorMsg(t('Choose a supported, non-empty document.'));
       return;
     }
@@ -123,6 +123,24 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
         setErrorMsg(error instanceof Error && error.name === 'PasswordException'
           ? 'Unlock the PDF before importing it.'
           : error instanceof Error ? error.message : 'Could not open this PDF.');
+      } finally {
+        setIsParsing(false);
+      }
+      return;
+    }
+
+    if (extension === '.epub' || file.type === 'application/epub+zip') {
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const { openOriginalEpub } = await import('../utils/originalEpub');
+        const epub = await openOriginalEpub(bytes);
+        setOriginalDocument({ base64: bytesToBase64(bytes), format: '.epub', name: file.name });
+        setTitle(previous => previous.trim() ? previous : epub.title || file.name.replace(/\.epub$/i, '').replace(/[_-]+/g, ' '));
+        setAuthor(previous => previous.trim() ? previous : epub.author || '');
+        setContent('');
+        setParsedMeta({ filename: file.name, format: '.epub', preview: 'epub' });
+      } catch (error) {
+        setErrorMsg(error instanceof Error ? error.message : 'Could not open this EPUB.');
       } finally {
         setIsParsing(false);
       }
@@ -218,6 +236,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
 
   const previewLabels = {
     pdf: 'Original pages',
+    epub: 'Original EPUB layout',
     html: 'Formatted preview available',
     source: 'Source view available',
     extract: 'Extracted text only',

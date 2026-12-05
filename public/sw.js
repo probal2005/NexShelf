@@ -28,7 +28,7 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate' && url.pathname === '/') {
     // Serve HTML and hashed modules from the same version until the reader accepts the update.
     event.respondWith(caches.open(cacheName).then(async cache => await cache.match('/index.html') || fetch(request)));
-  } else if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/src/assets/images/') ||
+  } else if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/src/assets/images/') || url.pathname.startsWith('/pdf-resources/') ||
              (self.NEXSHELF_SHELL_ASSETS.includes(url.pathname) && url.pathname !== '/index.html')) {
     event.respondWith(caches.open(cacheName).then(async cache => {
       const cached = await cache.match(request) ||

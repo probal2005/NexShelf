@@ -1,4 +1,5 @@
 export const bengali: Record<string, string> = {
+  "Original EPUB layout": "EPUB-এর মূল বিন্যাস",
   "Embedded PDF preview": "নথিতে থাকা PDF প্রিভিউ",
   "All": "সব",
   "Library actions": "লাইব্রেরির নিয়ন্ত্রণ",

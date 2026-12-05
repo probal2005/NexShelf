@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-export function useDocumentScroll(bookId: string, page: number, onClose: () => void) {
+export function useDocumentScroll(bookId: string, page: number, onClose: () => void, onPageLink?: (page: number, fragment: string) => void) {
   const cleanup = useRef<() => void>(undefined);
   const close = useRef(onClose);
   close.current = onClose;
+  const pageLink = useRef(onPageLink);
+  pageLink.current = onPageLink;
 
   const attach = useCallback((target: Window | HTMLElement, keyboard?: Document) => {
     cleanup.current?.();
@@ -34,6 +36,11 @@ export function useDocumentScroll(bookId: string, page: number, onClose: () => v
       if (!anchor || !keyboard) return;
       event.preventDefault();
       const fragment = anchor.getAttribute('href')!.slice(1);
+      const pageIndex = anchor.getAttribute('data-nexshelf-page');
+      if (pageIndex !== null && /^\d+$/.test(pageIndex) && pageLink.current) {
+        pageLink.current(Number(pageIndex), fragment);
+        return;
+      }
       let id = fragment;
       try { id = decodeURIComponent(fragment); } catch { /* Keep the literal fragment. */ }
       if (id) {

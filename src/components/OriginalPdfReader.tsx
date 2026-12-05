@@ -184,7 +184,6 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         <div className="mx-auto w-max min-w-full p-2.5">
           <div className="relative mx-auto w-max">
             <canvas ref={canvas} role="img" aria-label={`Original PDF page ${page + 1} of ${pageCount}`} className={`block bg-white ${rendering || error ? 'invisible' : ''}`} />
-            {!rendering && !error && <NexShelfLogo className="absolute top-2 right-2 h-6 w-6 rounded bg-slate-950/85 p-1" />}
           </div>
         </div>
       </div>
