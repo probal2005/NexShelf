@@ -2,27 +2,39 @@ import { downloadDocument } from '../utils/documentSource';
 import { useLocale } from '../utils/locale';
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import { BookOpen, File, Bookmark, ChevronLeft, ChevronRight, Download, Minus, Plus, Search, StickyNote, Trash2, X } from 'lucide-react';
-import type { Book } from '../types/library';
-import { getBookBookmarks, getBookPageNotes, getBookProgress, recordBookPageTurn, saveBookPageNote, saveBookProgress, toggleBookBookmark } from '../services/storageService';
+import { BookOpen, File, Bookmark, List, Maximize, Minimize, ChevronLeft, ChevronRight, Download, Minus, Plus, Search, StickyNote, Volume2, VolumeX, Trash2, X } from 'lucide-react';
+import type { Book, ReadingCollection } from '../types/library';
+import { deleteBookPageNote, getBookBookmarks, getBookPageNotes, getBookProgress, recordBookPageTurn, saveBookPageNote, saveBookProgress, toggleBookBookmark } from '../services/storageService';
 import { openPdf } from '../utils/pdfDocument';
 import { useModalFocus } from '../utils/useModalFocus';
 import { NexShelfLogo } from './NexShelfLogo';
 import { PdfBookPage } from './PdfBookPage';
+import { capturePdfTurn, PdfPageTurn, type PdfTurnSnapshot } from './PdfPageTurn';
+import { PdfReaderNavigation } from './PdfReaderNavigation';
+import { usePdfReadAloud } from '../utils/usePdfReadAloud';
 
 interface Props {
   book: Book;
   initialPage?: number;
+  collections: ReadingCollection[];
+  onToggleCollection: (id: string, bookId: string) => void;
   onClose: () => void;
   onProgressChange: () => void;
   onDelete: (id: string) => Promise<void>;
 }
 
-export default function OriginalPdfReader({ book, initialPage, onClose, onProgressChange, onDelete }: Props) {
+export default function OriginalPdfReader({ book, initialPage, collections, onToggleCollection, onClose, onProgressChange, onDelete }: Props) {
   const { t, language } = useLocale();
   const original = book.originalPdf!;
   const modal = useModalFocus();
   const viewport = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const navigationButton = useRef<HTMLButtonElement>(null);
+  const turnSequence = useRef(0);
+  const [snapshot, setSnapshot] = useState<PdfTurnSnapshot>();
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [controlNotice, setControlNotice] = useState('');
   const searchVersion = useRef(0);
   const pageText = useRef(new Map<number, string>());
   const [searchOpen, setSearchOpen] = useState(false);
@@ -39,11 +51,13 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
   const [zoom, setZoom] = useState(1);
   const [notesOpen, setNotesOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [savedNotes, setSavedNotes] = useState(() => getBookPageNotes(book.id));
   const [deleting, setDeleting] = useState(false);
   const [layout, setLayout] = useState<'single' | 'spread'>();
   const [leaves, setLeaves] = useState<{ forPage: number; spread: boolean; pages: PDFPageProxy[] }>();
   const pageCount = pdf?.numPages ?? original.pageCount;
   const activePage = Math.min(page, pageCount - 1);
+  const voice = usePdfReadAloud(pdf, activePage);
   const spread = pageCount > 1 && (layout === 'spread' || (layout === undefined && width >= 900));
   const start = spread ? activePage - activePage % 2 : activePage;
   const end = Math.min(start + (spread ? 1 : 0), pageCount - 1);
@@ -108,7 +122,29 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
     onProgressChange();
   }, [book.id, activePage, pdf, onProgressChange]);
 
-  useEffect(() => { setNote(getBookPageNotes(book.id)[activePage]?.text ?? ''); }, [book.id, activePage]);
+  useEffect(() => { setNote(savedNotes[activePage]?.text ?? ''); }, [savedNotes, activePage]);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === modal.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, [modal]);
+
+  async function toggleFullscreen() {
+    if (!modal.current) return;
+    setControlNotice('');
+    try {
+      if (document.fullscreenElement === modal.current) await document.exitFullscreen();
+      else await modal.current.requestFullscreen();
+    } catch {
+      setControlNotice(t('Full screen is unavailable.'));
+    }
+  }
+
+  function bookmarkPage(index: number) {
+    setBookmarks(toggleBookBookmark(book.id, index));
+    onProgressChange();
+  }
 
   function goTo(next: number, countTurn = false) {
     const target = Math.min(pageCount - 1, Math.max(0, next));
@@ -118,8 +154,9 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
   }
 
   function turn(direction: -1 | 1) {
-    if (direction < 0 && start > 0) goTo(start - (spread ? 2 : 1));
-    if (direction > 0 && end < pageCount - 1) goTo(end + 1, true);
+    if (direction < 0 && start === 0 || direction > 0 && end >= pageCount - 1) return;
+    setSnapshot(stage.current ? capturePdfTurn(stage.current, direction, ++turnSequence.current) : undefined);
+    goTo(direction > 0 ? end + 1 : start - (spread ? 2 : 1), direction > 0);
   }
 
   useEffect(() => () => { searchVersion.current += 1; }, []);
@@ -172,7 +209,16 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
     <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Reading ${book.title}`}
       className="fixed inset-0 z-50 flex h-dvh flex-col bg-[#0B0F19] text-slate-100"
       onKeyDown={event => {
-        if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          if (fullscreen) void toggleFullscreen();
+          else if (navigationOpen) {
+            setNavigationOpen(false);
+            navigationButton.current?.focus();
+          }
+          else onClose();
+          return;
+        }
         if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]') ||
           event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
@@ -206,6 +252,12 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
         <button type="button" className={buttonClass} disabled={!pdf} aria-label={t('Find in PDF')} aria-expanded={searchOpen}
           onClick={() => { clearSearchResult(); setSearchOpen(value => !value); }}><Search className="h-4 w-4" aria-hidden="true" /></button>
+        {document.fullscreenEnabled && (
+          <button type="button" className={buttonClass} aria-label={t(fullscreen ? 'Exit full screen' : 'Full screen')}
+            aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>
+            {fullscreen ? <Minimize className="size-4" aria-hidden="true" /> : <Maximize className="size-4" aria-hidden="true" />}
+          </button>
+        )}
         <button type="button" className={buttonClass} onClick={onClose} aria-label={t("Close reader")}><X className="h-4 w-4" aria-hidden="true" /></button>
       </header>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/10 px-2 py-2">
@@ -223,12 +275,31 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         )}
         <button type="button" className={buttonClass} aria-label={t("Zoom out")} disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value - 0.25))}><Minus className="h-4 w-4" aria-hidden="true" /></button>
         <button type="button" className={buttonClass} aria-label={t("Zoom in")} disabled={zoom >= 2.5} onClick={() => setZoom(value => Math.min(2.5, value + 0.25))}><Plus className="h-4 w-4" aria-hidden="true" /></button>
-        <button type="button" className={buttonClass} aria-pressed={bookmarks.includes(activePage)} aria-label={bookmarks.includes(activePage) ? t("Remove bookmark") : t("Bookmark current page")} onClick={() => {
-          setBookmarks(toggleBookBookmark(book.id, activePage));
-          onProgressChange();
-        }}><Bookmark className={`h-4 w-4 ${bookmarks.includes(activePage) ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" /></button>
+        <button type="button" className={buttonClass} aria-pressed={bookmarks.includes(activePage)}
+          aria-label={bookmarks.includes(activePage) ? t('Remove bookmark') : t('Bookmark current page')}
+          onClick={() => bookmarkPage(activePage)}><Bookmark className={`h-4 w-4 ${bookmarks.includes(activePage) ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" /></button>
+        <button type="button" ref={navigationButton} className={buttonClass} aria-label={t('Contents and saved pages')}
+          aria-expanded={navigationOpen} aria-controls={navigationOpen ? 'pdf-reader-navigation' : undefined}
+          onClick={() => setNavigationOpen(value => !value)}><List className="size-4" aria-hidden="true" /></button>
+        {voice.supported && (
+          <button type="button" className={buttonClass} disabled={!pdf}
+            aria-label={t(voice.reading ? 'Stop reading aloud' : 'Read PDF page aloud')}
+            aria-pressed={voice.reading} onClick={() => void voice.toggle()}>
+            {voice.reading ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}
+          </button>
+        )}
         <button type="button" className={buttonClass} aria-expanded={notesOpen} aria-label={t("Page note")} onClick={() => setNotesOpen(value => !value)}><StickyNote className="h-4 w-4" aria-hidden="true" /></button>
       </div>
+      {navigationOpen && (
+        <PdfReaderNavigation pdf={pdf} pageCount={pageCount} bookmarks={bookmarks} notes={Object.values(savedNotes)}
+          collections={collections} bookId={book.id} onToggleCollection={onToggleCollection}
+          onJump={(index, editNote) => {
+            goTo(index);
+            setNavigationOpen(false);
+            if (editNote) setNotesOpen(true);
+            else navigationButton.current?.focus();
+          }} />
+      )}
       {searchOpen && (
         <form className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/10 px-3 py-2"
           onSubmit={event => { event.preventDefault(); void findNext(); }}>
@@ -245,34 +316,56 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         <form className="flex shrink-0 items-end justify-center gap-2 border-b border-white/10 px-3 py-2" onSubmit={event => {
           event.preventDefault();
           saveBookPageNote(book.id, activePage, pageCount, note);
+          setSavedNotes(getBookPageNotes(book.id));
           onProgressChange();
           setNotesOpen(false);
         }}>
           <label className="w-full max-w-xl text-xs text-slate-300">
             {t('Note for page')} {number.format(activePage + 1)}
-            <textarea value={note} onChange={event => setNote(event.target.value)} rows={2} maxLength={600}
+            <textarea autoFocus value={note} onChange={event => setNote(event.target.value)} rows={2} maxLength={600}
               className="mt-1 block w-full rounded border border-white/15 bg-slate-950 p-2 text-sm text-slate-100" />
           </label>
-          <button type="submit" className={buttonClass}>{t("Save note")}</button>
+          {savedNotes[activePage] && (
+            <button type="button" className={buttonClass} onClick={() => {
+              deleteBookPageNote(book.id, activePage);
+              setSavedNotes(getBookPageNotes(book.id));
+              onProgressChange();
+              setNotesOpen(false);
+            }}>{t('Delete note')}</button>
+          )}
+          <button type="submit" className={buttonClass}>{t('Save note')}</button>
         </form>
       )}
+      {(voice.notice || controlNotice) && <p role="status" className="px-4 py-2 text-sm text-amber-200">{voice.notice ? t(voice.notice) : controlNotice}</p>}
       {error && <p role="alert" className="px-4 py-2 text-sm text-rose-200">{error}</p>}
       <div ref={viewport} className="min-h-0 flex-1 overflow-auto bg-gradient-to-b from-[#171b26] to-[#090c14]">
-        {!pages.length && !error && <p role="status" className="p-5 text-center text-sm text-slate-300">{t('Rendering PDF page…')}</p>}
-        {pages.length > 0 && (
-          <div className="mx-auto w-max min-w-full px-6 py-5">
+        <div ref={stage} className="relative mx-auto w-max min-w-full px-6 py-6"
+          style={!pages.length && snapshot ? { minHeight: snapshot.top + snapshot.height } : undefined}>
+          {!pages.length && !error && <p role="status" className="text-center text-sm text-slate-300">{t('Rendering PDF page…')}</p>}
+          {pages.length > 0 && (
             <div data-testid="pdf-book" data-layout={spread ? 'spread' : 'single'}
               className="nexshelf-pdf-book mx-auto flex w-max items-start">
               {pages.map(leaf => (
-                <div className="min-w-0" key={leaf.pageNumber}>
+                <div className="relative min-w-0" key={leaf.pageNumber}>
+                  {bookmarks.includes(leaf.pageNumber - 1) && (
+                    <span aria-hidden="true" className="absolute right-3 bottom-full grid h-6 w-5 place-items-center rounded-t-sm bg-amber-400 text-[#39251e] shadow">
+                      <Bookmark className="size-3.5 fill-current" />
+                    </span>
+                  )}
                   <PdfBookPage page={leaf} pageCount={pageCount} scale={scale} />
                   {spread && (
-                    <div className="flex justify-center bg-[#39251e] px-1 py-1">
+                    <div className="flex items-center justify-center gap-1 bg-[#39251e] px-1 py-1">
                       <button type="button" aria-pressed={leaf.pageNumber === activePage + 1}
                         aria-label={`${t('Select PDF page for notes and bookmarks')} ${number.format(leaf.pageNumber)}`}
                         onClick={() => goTo(leaf.pageNumber - 1)}
                         className="min-h-8 min-w-10 rounded-md px-2 text-xs tabular-nums text-amber-50 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-300 aria-pressed:bg-amber-200 aria-pressed:text-slate-950">
                         {number.format(leaf.pageNumber)}
+                      </button>
+                      <button type="button" aria-pressed={bookmarks.includes(leaf.pageNumber - 1)}
+                        aria-label={`${t('Toggle bookmark on page')} ${number.format(leaf.pageNumber)}`}
+                        className="grid size-8 place-items-center rounded-md text-amber-200 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-300"
+                        onClick={() => bookmarkPage(leaf.pageNumber - 1)}>
+                        <Bookmark className={`size-4 ${bookmarks.includes(leaf.pageNumber - 1) ? 'fill-current' : ''}`} aria-hidden="true" />
                       </button>
                     </div>
                   )}
@@ -283,8 +376,10 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
                   height: pages[0].getViewport({ scale }).height }} />
               )}
             </div>
-          </div>
-        )}
+          )}
+          {snapshot && <PdfPageTurn key={snapshot.id} snapshot={snapshot}
+            onFinish={() => setSnapshot(current => current?.id === snapshot.id ? undefined : current)} />}
+        </div>
       </div>
     </div>
   );

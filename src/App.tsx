@@ -1098,6 +1098,8 @@ export default function App() {
                 onClose={handleCloseReader}
                 onProgressChange={refreshMetadataMaps}
                 onDelete={handleDeletePersonalBook}
+                collections={collections}
+                onToggleCollection={handleToggleBookInCollection}
               />
             ) : activeBook.originalDocument ? (
               <DocumentReader

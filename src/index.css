@@ -503,3 +503,34 @@
 .nexshelf-pdf-book[data-layout="spread"] > :last-child {
   box-shadow: -4px 0 0 #573927;
 }
+
+.nexshelf-pdf-turn-frame {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  perspective: 1500px;
+}
+.nexshelf-pdf-turn-leaf {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: white;
+  backface-visibility: hidden;
+  animation: nexshelf-pdf-page-turn 420ms cubic-bezier(.25, .6, .35, 1) both;
+}
+.nexshelf-pdf-turn-forward .nexshelf-pdf-turn-leaf {
+  transform-origin: left center;
+  --pdf-turn-angle: -96deg;
+}
+.nexshelf-pdf-turn-backward .nexshelf-pdf-turn-leaf {
+  transform-origin: right center;
+  --pdf-turn-angle: 96deg;
+}
+@keyframes nexshelf-pdf-page-turn {
+  0% { transform: rotateY(0); opacity: 1; }
+  62% { opacity: .98; }
+  100% { transform: rotateY(var(--pdf-turn-angle)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nexshelf-pdf-turn-leaf { animation-duration: 1ms; }
+}
