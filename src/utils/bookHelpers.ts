@@ -980,11 +980,15 @@ export function getFractionalHour(date: Date = new Date()): number {
   return date.getHours() + date.getMinutes() / 60;
 }
 
-export function formatLocalTimeLabel(fractionalHour: number): string {
+export function formatLocalTimeLabel(fractionalHour: number, language = 'en'): string {
   const normalized = ((fractionalHour % 24) + 24) % 24;
   const totalMinutes = Math.round(normalized * 60) % (24 * 60);
   const h24 = Math.floor(totalMinutes / 60);
   const mins = totalMinutes % 60;
+  if (language !== 'en') {
+    return new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+      .format(new Date(totalMinutes * 60_000));
+  }
   const period = h24 >= 12 ? 'PM' : 'AM';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return `${h12}:${String(mins).padStart(2, '0')} ${period}`;

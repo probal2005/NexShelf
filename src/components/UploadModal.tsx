@@ -1,6 +1,6 @@
 import { useLocale } from '../utils/locale';
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, FileText, Loader2, Upload, X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, FileText, Loader2, Upload, X } from 'lucide-react';
 import type { Book, ShelfCategory } from '../types/library';
 import { ART_PERSONAL } from '../data/seedBooks';
 import { MAX_PDF_PAGES, openPdf } from '../utils/pdfDocument';
@@ -36,7 +36,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
   const [parsedMeta, setParsedMeta] = useState<{
     filename: string;
     format: string;
-    words: number;
+    preview: 'pdf' | 'html' | 'source' | 'extract' | 'unavailable';
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -115,7 +115,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
             ? info.Title.trim() : file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '));
           setAuthor(previous => previous.trim() ? previous : typeof info?.Author === 'string' ? info.Author : '');
           setContent('');
-          setParsedMeta({ filename: file.name, format: '.pdf', words: 0 });
+          setParsedMeta({ filename: file.name, format: '.pdf', preview: 'pdf' });
         } finally {
           await task.destroy();
         }
@@ -158,7 +158,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
         if (error instanceof DOMException && error.name === 'AbortError') throw error;
         return { text: '', detectedFormat: extension || '.txt' } as ParsedBookDocument;
       });
-      setOriginalDocument({ name: file.name, format: parsed.detectedFormat, base64 });
+      const original = { name: file.name, format: parsed.detectedFormat, base64 };
+      const extracted = parsed.text.slice(0, 4_000_000);
+      let embeddedPdf: Book['originalPdf'];
       if (parsed.detectedFormat === '.pages') {
         try {
           const { openDocumentArchive } = await import('../utils/documentParser');
@@ -170,11 +172,21 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
             const task = await openPdf(preview);
             try {
               const { numPages } = await task.promise;
-              if (numPages <= MAX_PDF_PAGES) setOriginalPdf({ base64: previewBase64, pageCount: numPages });
+              if (numPages <= MAX_PDF_PAGES) embeddedPdf = { base64: previewBase64, pageCount: numPages };
             } finally { await task.destroy(); }
           }
         } catch { /* Pages can be saved without an embedded PDF preview. */ }
       }
+
+      let preview: NonNullable<typeof parsedMeta>['preview'] = 'pdf';
+      if (!embeddedPdf) {
+        const { prepareDocumentLayout } = await import('../utils/documentLayout');
+        const layout = await prepareDocumentLayout(original, extracted);
+        preview = layout.pages.some(page => page.trim()) ? layout.kind : 'unavailable';
+      }
+      if (parserRef.current !== parser) return;
+      setOriginalDocument(original);
+      setOriginalPdf(embeddedPdf);
 
       if (!title.trim()) {
         setTitle(
@@ -186,15 +198,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
         setAuthor(parsed.suggestedAuthor?.trim() || 'Personal Archive');
       }
 
-      setContent(parsed.text.slice(0, 4_000_000));
-      const wordCount = parsed.text.trim() ? parsed.text.trim().split(/\s+/).length : 0;
+      setContent(extracted);
       setParsedMeta({
         filename: file.name,
         format: parsed.detectedFormat,
-        words: wordCount,
+        preview,
       });
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : 'Unable to import this document.');
+      if (parserRef.current === worker) setErrorMsg(error instanceof Error ? error.message : 'Unable to import this document.');
     } finally {
       worker?.terminate();
       if (!worker || parserRef.current === worker) {
@@ -203,6 +214,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
         setIsParsing(false);
       }
     }
+  };
+
+  const previewLabels = {
+    pdf: 'Original pages',
+    html: 'Formatted preview available',
+    source: 'Source view available',
+    extract: 'Extracted text only',
+    unavailable: 'No in-browser preview is available for this file.',
   };
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -388,12 +407,18 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
               {parsedMeta && (
                 <div
                   data-testid="parsed-file-status"
-                  className="mt-2.5 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-200"
+                  role="status"
+                  className={`mt-2.5 flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${
+                    parsedMeta.preview === 'unavailable' || parsedMeta.preview === 'extract'
+                      ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                  }`}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
-                  <span className="truncate">
-                    {t('Loaded')} <strong>{parsedMeta.filename}</strong> ({parsedMeta.format}) ·{' '}
-                    {originalPdf ? t("Original pages") : `${parsedMeta.words.toLocaleString(language)} ${t('words')}`}
+                  {parsedMeta.preview === 'unavailable' || parsedMeta.preview === 'extract'
+                    ? <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+                    : <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />}
+                  <span className="min-w-0 break-words">
+                    <strong>{parsedMeta.filename}</strong> ({parsedMeta.format}) · {t(previewLabels[parsedMeta.preview])}
                   </span>
                 </div>
               )}
@@ -486,8 +511,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
               />
             </div>}
 
-            {isParsing && (
-              <button type="button" className="underline" onClick={() => cancelRef.current?.()}>{t("Cancel import")}</button>
+            {isParsing && parserRef.current && (
+              <button type="button" className="underline" onClick={() => {
+                cancelRef.current?.();
+                parserRef.current?.terminate();
+                parserRef.current = null;
+                setIsParsing(false);
+              }}>{t("Cancel import")}</button>
             )}
             {errorMsg && (
               <p role="alert" className="text-xs font-medium text-rose-400">

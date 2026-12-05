@@ -162,7 +162,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   onCloseSettings,
   customShelfTitles,
 }) => {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const settingsDialog = React.useRef<HTMLDialogElement>(null);
   const settingsHeading = React.useRef<HTMLHeadingElement>(null);
   const analyticsRegion = React.useRef<HTMLDivElement>(null);
@@ -224,11 +224,11 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,48rem)_minmax(10rem,1fr)]">
         <h1 className="font-display text-xl font-semibold tracking-tight text-slate-50 sm:text-2xl">
-          Your Library
+          {t("Your Library")}
         </h1>
         <span className="col-start-2 row-start-1 inline-flex items-center gap-1.5 justify-self-end text-xs whitespace-nowrap tabular-nums text-slate-400 lg:col-start-3">
           <BookOpen className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-          {totalVolumes} volumes
+          {totalVolumes.toLocaleString(language)} {t(totalVolumes === 1 ? "volume" : "volumes")}
         </span>
         <figure
           data-testid="literary-quote-bar"
@@ -240,7 +240,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
             aria-live="polite"
             className="font-reader inline text-[14px] leading-snug break-words italic text-slate-100"
           >
-            {quote ? `“${quote.text}”` : 'Retrieving a literary passage from the open archive…'}
+            {quote ? `“${quote.text}”` : t('Retrieving a literary passage from the open archive…')}
           </blockquote>
           {quote && (
             <figcaption data-testid="literary-quote-author" className="inline text-[13px] leading-snug break-words text-amber-200">
@@ -301,10 +301,10 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     className={settingsSelectClass}
                   >
                     {SHELF_TEXTURE_LIST.map(preset => (
-                      <option key={preset.id} value={preset.id}>{preset.label}</option>
+                      <option key={preset.id} value={preset.id}>{t(preset.label)}</option>
                     ))}
                   </select>
-                  <p className="text-xs text-slate-400">{activeShelfTexturePreset.description}</p>
+                  <p className="text-xs text-slate-400">{t(activeShelfTexturePreset.description)}</p>
                 </div>
 
                 <div>
@@ -349,15 +349,15 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       data-testid="shelf-weather-toggle"
                       data-weather-phase={weatherProfile.phase}
                       data-weather-mode={weatherMode}
-                      aria-label={`Cycle lighting phase. Current phase: ${weatherProfile.label}`}
+                      aria-label={`${t("Cycle lighting phase")} · ${t(weatherProfile.label)}`}
                       className={settingsButtonClass}
                     >
                       <WeatherIcon className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                      {weatherProfile.label}
+                      {t(weatherProfile.label)}
                     </button>
                   </div>
                   <p className="text-xs text-slate-400">
-                    {weatherProfile.kelvinLabel} · {autoClockSync ? (localTimeLabel ? `Local time ${localTimeLabel}` : t("Clock sync active")) : t("Manual lighting")}
+                    {t(weatherProfile.kelvinLabel)} · {autoClockSync ? (localTimeLabel ? `${t("Local time")} ${localTimeLabel}` : t("Clock sync active")) : t("Manual lighting")}
                   </p>
                   <label data-testid="manual-lighting-control" className="block space-y-1.5 text-sm">
                     <span className="font-medium">{t("Manual Library Lighting")}</span>
@@ -369,7 +369,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       className={`${settingsSelectClass} disabled:opacity-50`}
                     >
                       {SHELF_WEATHER_PHASE_LIST.map(preset => (
-                        <option key={preset.phase} value={preset.phase}>{preset.label}</option>
+                        <option key={preset.phase} value={preset.phase}>{t(preset.label)}</option>
                       ))}
                     </select>
                   </label>
@@ -406,13 +406,13 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       className={settingsSelectClass}
                     >
                       {AUDIO_ENVIRONMENT_LIST.map(preset => (
-                        <option key={preset.id} value={preset.id}>{preset.label}</option>
+                        <option key={preset.id} value={preset.id}>{t(preset.label)}</option>
                       ))}
                     </select>
                     <p className="text-xs text-slate-400">
                       {soundMuted && activeAudioEnv !== 'library-silence'
-                        ? `${activeAudioPreset.label} is paused while audio is off.`
-                        : activeAudioPreset.description}
+                        ? t("Ambient audio is paused.")
+                        : t(activeAudioPreset.description)}
                     </p>
                   </div>
                 </section>
@@ -514,7 +514,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={t("Search by title, author or subject")}
+              placeholder={t("Find a book")}
               className="w-full rounded-lg border border-white/10 bg-slate-950/75 py-2 pr-9 pl-9 text-sm text-slate-100 placeholder-slate-400 transition-colors focus:border-amber-500/60 focus:outline-none"
             />
             {searchQuery && (
@@ -566,7 +566,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
       <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
         <span className="lg:hidden">{t("Swipe the shelf filters to see more")}</span>
         <button type="button" aria-pressed={listView} onClick={onToggleListView} className="ml-auto min-h-9 rounded-md border border-white/15 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/10 aria-pressed:border-amber-400/50 aria-pressed:text-amber-200">
-          List view
+          {t("List view")}
         </button>
       </div>
 

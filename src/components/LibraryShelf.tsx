@@ -68,7 +68,7 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
   onOpenBook,
   onOpenUpload,
 }) => {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const [hoveredSpine, setHoveredSpine] = useState<HoveredSpinePayload | null>(null);
@@ -272,15 +272,15 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
               </div>
             )}
             <span className="text-xs text-slate-400">
-              {shelf.sourceLabel}
+              {t(shelf.sourceLabel)}
               <span aria-hidden="true" className="mx-1.5">
                 ·
               </span>
-              <span className="tabular-nums">{books.length}</span>{' '}
-              {books.length === 1 ? 'volume' : 'volumes'}
+              <span className="tabular-nums">{books.length.toLocaleString(language)}</span>{' '}
+              {t(books.length === 1 ? 'volume' : 'volumes')}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">{shelf.description}</p>
+          <p className="mt-0.5 text-xs text-slate-400">{t(shelf.description)}</p>
         </div>
 
         <div className="flex items-center gap-2">

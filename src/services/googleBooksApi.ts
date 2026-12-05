@@ -148,6 +148,16 @@ export function mapGoogleBookItem(
   };
 }
 
+const GOOGLE_BOOKS_DEFAULT_COOLDOWN_MS = 60_000;
+let googleBooksRetryAt = 0;
+
+export class GoogleBooksRateLimitError extends Error {
+  constructor() {
+    super('Google Books is temporarily rate-limited.');
+    this.name = 'GoogleBooksRateLimitError';
+  }
+}
+
 export async function fetchGoogleBooks(options: {
   query: string;
   category?: ShelfCategory;
@@ -156,6 +166,10 @@ export async function fetchGoogleBooks(options: {
 }): Promise<Book[]> {
   const cleanedQuery = options.query.trim();
   if (!cleanedQuery) return [];
+  if (Date.now() < googleBooksRetryAt) {
+    if (options.reportErrors) throw new GoogleBooksRateLimitError();
+    return [];
+  }
 
   const params = new URLSearchParams({
     q: cleanedQuery,
@@ -171,6 +185,13 @@ export async function fetchGoogleBooks(options: {
     const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${params.toString()}`, {
       signal: controller.signal,
     });
+    if (res.status === 429) {
+      const retry = res.headers.get('Retry-After');
+      const now = Date.now();
+      const wait = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : retry ? Date.parse(retry) - now : NaN;
+      googleBooksRetryAt = now + (Number.isFinite(wait) && wait > 0 ? wait : GOOGLE_BOOKS_DEFAULT_COOLDOWN_MS);
+      throw new GoogleBooksRateLimitError();
+    }
     if (!res.ok) throw new Error(`Catalog returned ${res.status}.`);
     const data = (await res.json()) as GoogleBooksSearchResponse;
     return (data.items || [])

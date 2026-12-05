@@ -9,12 +9,34 @@ const escapeHtml = (text: string) => text.replace(/[&<>"]/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
 
 function sanitizedPage(html: string): string {
-  return DOMPurify.sanitize(html, {
+  const fragment = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, svg: true },
     FORCE_BODY: true,
-    FORBID_TAGS: [ 'base', 'meta', 'link', 'form', 'input', 'button', 'iframe', 'object', 'embed', 'audio', 'video'],
-    FORBID_ATTR: ['href', 'srcset', 'action', 'formaction', 'background', 'target', 'autofocus'],
+    RETURN_DOM_FRAGMENT: true,
+    FORBID_TAGS: ['base', 'meta', 'link', 'form', 'input', 'button', 'iframe', 'object', 'embed', 'audio', 'video', 'animate', 'animateMotion', 'animateTransform', 'set', 'foreignObject'],
+    FORBID_ATTR: ['xlink:href', 'srcset', 'action', 'formaction', 'background', 'target', 'autofocus'],
   });
+  if (!fragment) return '';
+  for (const element of fragment.querySelectorAll('[href]')) {
+    const href = element.getAttribute('href');
+    if (!(element instanceof HTMLAnchorElement && href?.startsWith('#'))) element.removeAttribute('href');
+  }
+  for (const element of fragment.querySelectorAll('[src]')) {
+    if (!/^data:image\//i.test(element.getAttribute('src') ?? '')) element.removeAttribute('src');
+  }
+  const ids = new Set(Array.from(fragment.querySelectorAll('[id]'), element => element.id));
+  for (const heading of fragment.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+    if (heading.id) continue;
+    const slug = (heading.textContent ?? '').trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').replace(/\s+/g, '-');
+    if (!slug) continue;
+    let id = slug;
+    for (let suffix = 1; ids.has(id); suffix++) id = `${slug}-${suffix}`;
+    heading.id = id;
+    ids.add(id);
+  }
+  const container = document.createElement('template');
+  container.content.append(fragment);
+  return container.innerHTML;
 }
 
 export function isolatedDocument(body: string): string {

@@ -24,7 +24,7 @@ import { SEED_BOOKS, SHELF_DEFINITIONS } from './data/seedBooks';
 import { fetchGutendexBooks } from './services/gutendexApi';
 import { fetchOpenLibraryBooks } from './services/openLibraryApi';
 import { fetchInternetArchiveBooks } from './services/internetArchiveApi';
-import { fetchGoogleBooks } from './services/googleBooksApi';
+import { fetchGoogleBooks, GoogleBooksRateLimitError } from './services/googleBooksApi';
 import { fetchRandomLiteraryQuote } from './services/literaryQuoteApi';
 import {
   deletePersonalBook,
@@ -104,7 +104,7 @@ const UploadModal = lazy(() => import('./components/UploadModal').then(module =>
 const ReadingGoalsModal = lazy(() => import('./components/ReadingGoalsModal').then(module => ({ default: module.ReadingGoalsModal })));
 
 export default function App() {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const [books, setBooks] = useState<Book[]>(SEED_BOOKS);
   const [listView, setListView] = useState(() => {
     try { return localStorage.getItem('nexshelf-list-view') === 'true'; } catch { return false; }
@@ -147,7 +147,9 @@ export default function App() {
   const [appliedQuery, setAppliedQuery] = useState('');
   const [isHydratingLive, setIsHydratingLive] = useState(true);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
-  const [searchNotice, setSearchNotice] = useState('');
+  const [searchNotice, setSearchNotice] = useState<
+    { offline: true } | { offline: false; unavailable: string[]; limited: boolean } | null
+  >(null);
   const searchVersion = useRef(0);
   const [removedBook, setRemovedBook] = useState<Book | null>(null);
   const [storageNotice, setStorageNotice] = useState('');
@@ -538,7 +540,7 @@ export default function App() {
   const handleSearchChange = (value: string) => {
     searchVersion.current += 1;
     setIsSearchingRemote(false);
-    setSearchNotice('');
+    setSearchNotice(null);
     setSearchQuery(value);
     setAppliedQuery(value);
   };
@@ -549,12 +551,12 @@ export default function App() {
     setAppliedQuery(q);
     if (!q) return;
     if (!navigator.onLine) {
-      setSearchNotice('You are offline. Search is limited to books on this device.');
+      setSearchNotice({ offline: true });
       return;
     }
 
     const version = ++searchVersion.current;
-    setSearchNotice('');
+    setSearchNotice(null);
     setIsSearchingRemote(true);
     const providers = ['Project Gutenberg', 'Open Library', 'Internet Archive', 'Google Books'];
     const results = await Promise.allSettled([
@@ -564,9 +566,12 @@ export default function App() {
       fetchGoogleBooks({ query: q, limit: 4, reportErrors: true }),
     ]);
     if (version !== searchVersion.current) return;
-    const unavailable = providers.filter((_, index) => results[index].status === 'rejected');
+    const rateLimited = (result: PromiseSettledResult<Book[]>) =>
+      result.status === 'rejected' && result.reason instanceof GoogleBooksRateLimitError;
+    const limited = results.some(rateLimited);
+    const unavailable = providers.filter((_, index) => results[index].status === 'rejected' && !rateLimited(results[index]));
     const hits = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-    setSearchNotice(unavailable.length ? `Unavailable sources: ${unavailable.join(', ')}. Local results remain available.` : '');
+    setSearchNotice(unavailable.length || limited ? { offline: false, unavailable, limited } : null);
 
     setBooks((prev) =>
       applyShelfOrganization(
@@ -579,7 +584,7 @@ export default function App() {
 
   const handleClearSearch = () => {
     searchVersion.current += 1;
-    setSearchNotice('');
+    setSearchNotice(null);
     setIsSearchingRemote(false);
     setSearchQuery('');
     setAppliedQuery('');
@@ -812,8 +817,8 @@ export default function App() {
   }, [localFractionalHour, weatherMode, timeLighting]);
 
   const localTimeLabel = useMemo(
-    () => formatLocalTimeLabel(localFractionalHour),
-    [localFractionalHour]
+    () => formatLocalTimeLabel(localFractionalHour, language),
+    [language, localFractionalHour]
   );
 
   const hallStyle = useMemo(() => {
@@ -975,8 +980,12 @@ export default function App() {
           <div className="mx-auto mb-5 library-container px-4 sm:px-6 lg:px-8">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
               <span>
-                Showing <strong className="tabular-nums">{totalMatchingBooks}</strong> matching{' '}
-                {totalMatchingBooks === 1 ? 'volume' : 'volumes'} for &ldquo;{appliedQuery.trim()}&rdquo;
+                {language === 'bn' ? <>
+                  “{appliedQuery.trim()}” অনুসন্ধানে <strong className="tabular-nums">{totalMatchingBooks.toLocaleString(language)}</strong>টি বই পাওয়া গেছে
+                </> : <>
+                  Showing <strong className="tabular-nums">{totalMatchingBooks}</strong> matching{' '}
+                  {totalMatchingBooks === 1 ? 'volume' : 'volumes'} for &ldquo;{appliedQuery.trim()}&rdquo;
+                </>}
               </span>
               <button
                 type="button"
@@ -990,7 +999,15 @@ export default function App() {
                   {t("Search all shelves")}
                 </button>
               )}
-              {searchNotice && <p role="status" className="w-full">{searchNotice}</p>}
+              {searchNotice && (
+                <p role="status" className="w-full">
+                  {searchNotice.offline ? t('You are offline. Search is limited to books on this device.') : <>
+                    {searchNotice.limited && `${t('Google Books is temporarily rate-limited.')} `}
+                    {searchNotice.unavailable.length > 0 && <>{t('Unavailable sources')} · {searchNotice.unavailable.join(', ')}. </>}
+                    {t('Other available results are shown.')}
+                  </>}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -1027,7 +1044,7 @@ export default function App() {
         <div className="mx-auto flex library-container flex-col items-start justify-between gap-3 px-4 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <p className="flex items-center gap-2">
             <NexShelfLogo className="h-6 w-6 shrink-0" />
-            <span>NexShelf Digital Library · Catalogs powered by Project Gutenberg, Open Library, Internet Archive, and Google Books.</span>
+            <span>{t('NexShelf Digital Library · Catalogs powered by Project Gutenberg, Open Library, Internet Archive, and Google Books.')}</span>
           </p>
         </div>
       </footer>

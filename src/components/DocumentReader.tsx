@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDocumentScroll } from '../utils/useDocumentScroll';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bookmark, ChevronLeft, ChevronRight, Download, StickyNote, Trash2, X } from 'lucide-react';
 import type { Book, ReadingCollection } from '../types/library';
 import { getBookBookmarks, getBookPageNotes, getBookProgress, recordBookPageTurn, saveBookPageNote, saveBookProgress, toggleBookBookmark } from '../services/storageService';
@@ -31,6 +32,10 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
   const [deleting, setDeleting] = useState(false);
   const pageCount = layout?.pages.length ?? 1;
   const current = Math.max(0, Math.min(page, pageCount - 1));
+  const trackScroll = useDocumentScroll(book.id, current, onClose);
+  const sourceRef = useCallback((element: HTMLDivElement | null) => {
+    if (element) trackScroll(element);
+  }, [trackScroll]);
   const content = layout?.pages[current] ?? '';
   const frame = useMemo(() => layout?.kind === 'html' ? isolatedDocument(content) : '', [layout?.kind, content]);
   const number = new Intl.NumberFormat(language);
@@ -142,9 +147,13 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
         </div>
       )}
       {!layout ? <p className="p-4" role="status">{t('Opening document…')}</p> : frame ? (
-        <iframe key={current} title={t('Formatted preview')} srcDoc={frame} sandbox="" tabIndex={0} className="w-full min-h-0 flex-1 border-0 bg-[#fffdf7]" />
+        <iframe key={current} title={t('Formatted preview')} srcDoc={frame} sandbox="allow-same-origin" tabIndex={0}
+          onLoad={event => {
+            const { contentWindow, contentDocument } = event.currentTarget;
+            if (contentWindow && contentDocument) trackScroll(contentWindow, contentDocument);
+          }} className="w-full min-h-0 flex-1 border-0 bg-[#fffdf7]" />
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6" tabIndex={0} aria-label={t(mode)}>
+        <div key={current} ref={sourceRef} className="min-h-0 flex-1 overflow-auto p-4 sm:p-6" tabIndex={0} aria-label={t(mode)}>
           {layout.kind === 'extract' && <p className="mb-4 text-sm text-amber-200">{t(content ? 'This format is best viewed in its original app.' : 'No in-browser preview is available for this file.')}</p>}
           {content && <pre dir="auto" className={`text-base leading-relaxed document-source [tab-size:4] ${layout.kind === 'source' ? 'min-w-max whitespace-pre' : 'whitespace-pre-wrap break-words'}`}>{content}</pre>}
         </div>

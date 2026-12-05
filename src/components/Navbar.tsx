@@ -26,10 +26,10 @@ export function Navbar({
         <button
           type="button"
           onClick={onOpenLibrary}
-          className="inline-flex min-w-0 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-amber-400"
+          className="inline-flex shrink-0 items-center gap-1.5 text-left sm:gap-2 focus-visible:outline-2 focus-visible:outline-amber-400"
         >
           <NexShelfLogo className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
-          <span className="font-display truncate text-base font-bold tracking-wide text-slate-100 sm:text-xl">NexShelf</span>
+          <span className="font-display text-sm font-bold tracking-wide text-slate-100 sm:text-xl">NexShelf</span>
         </button>
 
         <nav aria-label={t("Library actions")} className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -55,7 +55,7 @@ export function Navbar({
             className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 text-sm text-amber-200 hover:bg-amber-400/20 focus-visible:outline-2 focus-visible:outline-amber-400"
           >
             <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden min-[360px]:inline">{t("Settings")}</span>
+            <span className="hidden min-[480px]:inline">{t("Settings")}</span>
           </button>
           <button
             type="button"
@@ -65,7 +65,7 @@ export function Navbar({
             className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-lg bg-amber-500 px-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-amber-300 sm:px-4"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden min-[380px]:inline sm:hidden">{t("Upload")}</span>
+            <span className="hidden min-[480px]:inline sm:hidden">{t("Upload")}</span>
             <span className="hidden sm:inline">{t("Upload Book")}</span>
           </button>
         </nav>
