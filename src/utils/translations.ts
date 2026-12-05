@@ -1,4 +1,9 @@
 export const bengali: Record<string, string> = {
+  "Two-page book view": "দুই পৃষ্ঠার বইয়ের ভিউ",
+  "Pages": "পৃষ্ঠা",
+  "Note for page": "পৃষ্ঠার নোট",
+  "Select PDF page for notes and bookmarks": "নোট ও বুকমার্কের জন্য PDF পৃষ্ঠা বাছুন",
+  "Could not display this PDF page.": "এই PDF পৃষ্ঠাটি দেখানো যায়নি।",
   "The reader could not load. Reconnect and try opening the book again.": "পাঠক খুলতে পারেনি। ইন্টারনেট সংযোগ ফিরে এলে আবার বইটি খুলুন।",
   "Find in PDF": "PDF-এ খুঁজুন",
   "Search PDF text": "PDF-এর লেখায় খুঁজুন",

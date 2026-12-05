@@ -484,3 +484,22 @@
 }
 .nexshelf-pdf-text-layer .markedContent { display: contents; }
 .nexshelf-pdf-text-layer ::selection { background: rgb(37 99 235 / 35%); }
+
+.nexshelf-pdf-book {
+  position: relative;
+  padding: 4px 4px 6px;
+  border: 1px solid #7a5440;
+  border-radius: 7px;
+  background: #39251e;
+  box-shadow: 0 3px 0 #241814, 0 6px 0 #4c3428, 0 22px 44px rgb(0 0 0 / 50%);
+}
+
+.nexshelf-pdf-book[data-layout="spread"] { gap: 8px; }
+
+.nexshelf-pdf-book[data-layout="spread"] > :first-child {
+  box-shadow: 4px 0 0 #261714;
+}
+
+.nexshelf-pdf-book[data-layout="spread"] > :last-child {
+  box-shadow: -4px 0 0 #573927;
+}

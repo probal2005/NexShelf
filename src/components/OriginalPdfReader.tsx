@@ -1,13 +1,14 @@
 import { downloadDocument } from '../utils/documentSource';
 import { useLocale } from '../utils/locale';
 import { useEffect, useRef, useState } from 'react';
-import type { PDFDocumentProxy, RenderTask, TextLayer } from 'pdfjs-dist';
-import { Bookmark, ChevronLeft, ChevronRight, Download, Minus, Plus, Search, StickyNote, Trash2, X } from 'lucide-react';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import { BookOpen, File, Bookmark, ChevronLeft, ChevronRight, Download, Minus, Plus, Search, StickyNote, Trash2, X } from 'lucide-react';
 import type { Book } from '../types/library';
 import { getBookBookmarks, getBookPageNotes, getBookProgress, recordBookPageTurn, saveBookPageNote, saveBookProgress, toggleBookBookmark } from '../services/storageService';
 import { openPdf } from '../utils/pdfDocument';
 import { useModalFocus } from '../utils/useModalFocus';
 import { NexShelfLogo } from './NexShelfLogo';
+import { PdfBookPage } from './PdfBookPage';
 
 interface Props {
   book: Book;
@@ -18,12 +19,10 @@ interface Props {
 }
 
 export default function OriginalPdfReader({ book, initialPage, onClose, onProgressChange, onDelete }: Props) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const original = book.originalPdf!;
   const modal = useModalFocus();
   const viewport = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const textLayer = useRef<HTMLDivElement>(null);
   const searchVersion = useRef(0);
   const pageText = useRef(new Map<number, string>());
   const [searchOpen, setSearchOpen] = useState(false);
@@ -36,13 +35,29 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
   const [page, setPage] = useState(() => Math.max(0, Math.min(original.pageCount - 1,
     initialPage ?? getBookProgress(book.id)?.pageIndex ?? 0)));
   const [bookmarks, setBookmarks] = useState(() => getBookBookmarks(book.id));
-  const [width, setWidth] = useState(0);
+  const [{ width, height }, setViewportSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(1);
   const [notesOpen, setNotesOpen] = useState(false);
   const [note, setNote] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const [rendering, setRendering] = useState(true);
+  const [layout, setLayout] = useState<'single' | 'spread'>();
+  const [leaves, setLeaves] = useState<{ forPage: number; spread: boolean; pages: PDFPageProxy[] }>();
   const pageCount = pdf?.numPages ?? original.pageCount;
+  const activePage = Math.min(page, pageCount - 1);
+  const spread = pageCount > 1 && (layout === 'spread' || (layout === undefined && width >= 900));
+  const start = spread ? activePage - activePage % 2 : activePage;
+  const end = Math.min(start + (spread ? 1 : 0), pageCount - 1);
+  const pages = leaves?.forPage === start && leaves.spread === spread ? leaves.pages : [];
+  const naturalSizes = pages.map(leaf => leaf.getViewport({ scale: 1 }));
+  const blankLeaf = spread && pages.length === 1;
+  const naturalWidth = naturalSizes.reduce((sum, size) => sum + size.width, 0) +
+    (blankLeaf ? naturalSizes[0].width : 0);
+  const naturalHeight = Math.max(0, ...naturalSizes.map(size => size.height));
+  const fitWidth = Math.max(1, Math.min(width - 60, spread ? 1440 : 1000) - (spread ? 8 : 0));
+  const scale = naturalWidth > 0
+    ? Math.min(fitWidth / naturalWidth, spread && height > 160 ? (height - 100) / naturalHeight : Infinity) * zoom
+    : 1;
+  const number = new Intl.NumberFormat(language);
 
   useEffect(() => {
     let disposed = false;
@@ -69,71 +84,42 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => setViewportSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
-    if (!pdf || width <= 0) return;
+    if (!pdf) return;
     let disposed = false;
-    let task: RenderTask | undefined;
-    let layer: TextLayer | undefined;
-    const textContainer = textLayer.current;
-    textContainer?.replaceChildren();
-    setRendering(true);
     setError('');
-    void (async () => {
-      try {
-        const sourcePage = await pdf.getPage(page + 1);
-        const element = canvas.current;
-        if (disposed || !element) return;
-        const natural = sourcePage.getViewport({ scale: 1 });
-        const scale = Math.max(1, Math.min(width - 20, 1000)) / natural.width * zoom;
-        const display = sourcePage.getViewport({ scale });
-        const ratio = Math.min(window.devicePixelRatio || 1, 2,
-          Math.sqrt(8_000_000 / (display.width * display.height)));
-        element.width = Math.max(1, Math.floor(display.width * ratio));
-        element.height = Math.max(1, Math.floor(display.height * ratio));
-        element.style.width = `${display.width}px`;
-        element.style.height = `${display.height}px`;
-        task = sourcePage.render({ canvas: element, viewport: display, transform: [ratio, 0, 0, ratio, 0, 0] });
-        await task.promise;
-        if (!disposed) setRendering(false);
-        if (!disposed && textContainer) {
-          try {
-            const { TextLayer } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-            if (!disposed) {
-              textContainer.style.setProperty('--total-scale-factor', String(display.scale * display.userUnit));
-              layer = new TextLayer({ textContentSource: sourcePage.streamTextContent({ includeMarkedContent: true }), container: textContainer, viewport: display });
-              await layer.render();
-            }
-          } catch {
-            // The original canvas remains available if the text overlay cannot render.
-          }
-        }
-      } catch (reason) {
-        if (!disposed) setError(reason instanceof Error ? reason.message : 'Could not display this PDF page.');
-      } finally {
-        if (!disposed) setRendering(false);
-      }
-    })();
-    return () => { disposed = true; task?.cancel(); layer?.cancel(); };
-  }, [pdf, page, width, zoom]);
+    const indices = start === end ? [start] : [start, end];
+    void Promise.all(indices.map(index => pdf.getPage(index + 1))).then(loaded => {
+      if (!disposed) setLeaves({ forPage: start, spread, pages: loaded });
+    }, reason => {
+      if (!disposed) setError(reason instanceof Error ? reason.message : t('Could not display this PDF page.'));
+    });
+    return () => { disposed = true; };
+  }, [pdf, start, end, spread]);
 
   useEffect(() => {
     if (!pdf) return;
-    saveBookProgress(book.id, page, pdf.numPages);
+    saveBookProgress(book.id, activePage, pdf.numPages);
     onProgressChange();
-  }, [book.id, page, pdf, onProgressChange]);
+  }, [book.id, activePage, pdf, onProgressChange]);
 
-  useEffect(() => { setNote(getBookPageNotes(book.id)[page]?.text ?? ''); }, [book.id, page]);
+  useEffect(() => { setNote(getBookPageNotes(book.id)[activePage]?.text ?? ''); }, [book.id, activePage]);
 
   function goTo(next: number, countTurn = false) {
     const target = Math.min(pageCount - 1, Math.max(0, next));
-    if (countTurn && target > page) recordBookPageTurn(book.id, page, target, pageCount);
+    if (countTurn) recordBookPageTurn(book.id, start, target, pageCount);
+    if (target < start || target > end) viewport.current?.scrollTo({ top: 0, left: 0 });
     setPage(target);
-    viewport.current?.scrollTo({ top: 0 });
+  }
+
+  function turn(direction: -1 | 1) {
+    if (direction < 0 && start > 0) goTo(start - (spread ? 2 : 1));
+    if (direction > 0 && end < pageCount - 1) goTo(end + 1, true);
   }
 
   useEffect(() => () => { searchVersion.current += 1; }, []);
@@ -151,11 +137,11 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
     const version = ++searchVersion.current;
     setSearching(true);
     setSearchNotice('');
-    const start = foundPage === page ? page + 1 : page;
+    const searchStart = foundPage === activePage ? activePage + 1 : activePage;
     try {
       let hasText = false;
       for (let offset = 0; offset < pdf.numPages; offset++) {
-        const index = (start + offset) % pdf.numPages;
+        const index = (searchStart + offset) % pdf.numPages;
         let text = pageText.current.get(index);
         if (text === undefined) {
           const source = await pdf.getPage(index + 1);
@@ -187,10 +173,11 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
       className="fixed inset-0 z-50 flex h-dvh flex-col bg-[#0B0F19] text-slate-100"
       onKeyDown={event => {
         if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
-        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+        if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]') ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
           event.preventDefault();
-          goTo(page + (event.key === 'ArrowRight' ? 1 : -1), true);
+          turn(event.key === 'ArrowRight' ? 1 : -1);
         }
       }}
     >
@@ -222,16 +209,24 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         <button type="button" className={buttonClass} onClick={onClose} aria-label={t("Close reader")}><X className="h-4 w-4" aria-hidden="true" /></button>
       </header>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/10 px-2 py-2">
-        <button type="button" className={buttonClass} onClick={() => goTo(page - 1)} disabled={page === 0} aria-label={t("Previous page")}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
-        <span className="text-xs tabular-nums">Page {page + 1} of {pageCount}</span>
-        <button type="button" className={buttonClass} onClick={() => goTo(page + 1, true)} disabled={page >= pageCount - 1} aria-label={t("Next page")}><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
-        <input type="range" min={1} max={pageCount} value={page + 1} onChange={event => goTo(Number(event.target.value) - 1)} aria-label={t("Jump to PDF page")} className="w-18 accent-amber-400 sm:w-32" />
+        <button type="button" className={buttonClass} onClick={() => turn(-1)} disabled={start === 0} aria-label={t('Previous page')}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
+        <span className="text-xs tabular-nums" aria-live="polite">
+          {t(start === end ? 'Page' : 'Pages')} {number.format(start + 1)}{start !== end && `–${number.format(end + 1)}`} / {number.format(pageCount)}
+        </span>
+        <button type="button" className={buttonClass} onClick={() => turn(1)} disabled={end >= pageCount - 1} aria-label={t('Next page')}><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
+        <input type="range" min={1} max={pageCount} value={activePage + 1} onChange={event => goTo(Number(event.target.value) - 1)} aria-label={t('Jump to PDF page')} className="w-18 accent-amber-400 sm:w-32" />
+        {pageCount > 1 && (
+          <button type="button" className={buttonClass} aria-pressed={spread} aria-label={t('Two-page book view')}
+            onClick={() => setLayout(spread ? 'single' : 'spread')}>
+            {spread ? <BookOpen className="size-4" aria-hidden="true" /> : <File className="size-4" aria-hidden="true" />}
+          </button>
+        )}
         <button type="button" className={buttonClass} aria-label={t("Zoom out")} disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value - 0.25))}><Minus className="h-4 w-4" aria-hidden="true" /></button>
         <button type="button" className={buttonClass} aria-label={t("Zoom in")} disabled={zoom >= 2.5} onClick={() => setZoom(value => Math.min(2.5, value + 0.25))}><Plus className="h-4 w-4" aria-hidden="true" /></button>
-        <button type="button" className={buttonClass} aria-pressed={bookmarks.includes(page)} aria-label={bookmarks.includes(page) ? t("Remove bookmark") : t("Bookmark current page")} onClick={() => {
-          setBookmarks(toggleBookBookmark(book.id, page));
+        <button type="button" className={buttonClass} aria-pressed={bookmarks.includes(activePage)} aria-label={bookmarks.includes(activePage) ? t("Remove bookmark") : t("Bookmark current page")} onClick={() => {
+          setBookmarks(toggleBookBookmark(book.id, activePage));
           onProgressChange();
-        }}><Bookmark className={`h-4 w-4 ${bookmarks.includes(page) ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" /></button>
+        }}><Bookmark className={`h-4 w-4 ${bookmarks.includes(activePage) ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" /></button>
         <button type="button" className={buttonClass} aria-expanded={notesOpen} aria-label={t("Page note")} onClick={() => setNotesOpen(value => !value)}><StickyNote className="h-4 w-4" aria-hidden="true" /></button>
       </div>
       {searchOpen && (
@@ -249,12 +244,12 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
       {notesOpen && (
         <form className="flex shrink-0 items-end justify-center gap-2 border-b border-white/10 px-3 py-2" onSubmit={event => {
           event.preventDefault();
-          saveBookPageNote(book.id, page, pageCount, note);
+          saveBookPageNote(book.id, activePage, pageCount, note);
           onProgressChange();
           setNotesOpen(false);
         }}>
           <label className="w-full max-w-xl text-xs text-slate-300">
-            Note for page {page + 1}
+            {t('Note for page')} {number.format(activePage + 1)}
             <textarea value={note} onChange={event => setNote(event.target.value)} rows={2} maxLength={600}
               className="mt-1 block w-full rounded border border-white/15 bg-slate-950 p-2 text-sm text-slate-100" />
           </label>
@@ -262,14 +257,34 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         </form>
       )}
       {error && <p role="alert" className="px-4 py-2 text-sm text-rose-200">{error}</p>}
-      {rendering && !error && <p role="status" className="py-2 text-center text-sm text-slate-300">{t("Rendering PDF page…")}</p>}
-      <div ref={viewport} className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto w-max min-w-full p-2.5">
-          <div className="relative mx-auto w-max">
-            <canvas ref={canvas} role="img" aria-label={`Original PDF page ${page + 1} of ${pageCount}`} className={`block bg-white ${rendering || error ? 'invisible' : ''}`} />
-            <div ref={textLayer} className={`textLayer nexshelf-pdf-text-layer ${rendering || error ? 'invisible' : ''}`} />
+      <div ref={viewport} className="min-h-0 flex-1 overflow-auto bg-gradient-to-b from-[#171b26] to-[#090c14]">
+        {!pages.length && !error && <p role="status" className="p-5 text-center text-sm text-slate-300">{t('Rendering PDF page…')}</p>}
+        {pages.length > 0 && (
+          <div className="mx-auto w-max min-w-full px-6 py-5">
+            <div data-testid="pdf-book" data-layout={spread ? 'spread' : 'single'}
+              className="nexshelf-pdf-book mx-auto flex w-max items-start">
+              {pages.map(leaf => (
+                <div className="min-w-0" key={leaf.pageNumber}>
+                  <PdfBookPage page={leaf} pageCount={pageCount} scale={scale} />
+                  {spread && (
+                    <div className="flex justify-center bg-[#39251e] px-1 py-1">
+                      <button type="button" aria-pressed={leaf.pageNumber === activePage + 1}
+                        aria-label={`${t('Select PDF page for notes and bookmarks')} ${number.format(leaf.pageNumber)}`}
+                        onClick={() => goTo(leaf.pageNumber - 1)}
+                        className="min-h-8 min-w-10 rounded-md px-2 text-xs tabular-nums text-amber-50 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-300 aria-pressed:bg-amber-200 aria-pressed:text-slate-950">
+                        {number.format(leaf.pageNumber)}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {blankLeaf && (
+                <div aria-hidden="true" className="bg-[#f5efe2]" style={{ width: naturalSizes[0].width * scale,
+                  height: pages[0].getViewport({ scale }).height }} />
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
