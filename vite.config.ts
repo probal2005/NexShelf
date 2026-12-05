@@ -32,6 +32,10 @@ export default defineConfig(() => {
             ...fs.readdirSync(path.join(distAssets, 'images')).filter(name => name.endsWith('.webp')).map(name => `/src/assets/images/${name}`),
             '/nexshelf-mark.webp',
             '/nexshelf-icon.png',
+            '/manifest.webmanifest',
+            '/icons/nexshelf-192.png',
+            '/icons/nexshelf-512.png',
+            '/icons/nexshelf-maskable-512.png',
           ].sort();
           const hash = createHash('sha256');
           for (const asset of assets) hash.update(fs.readFileSync(path.join(distDir, asset)));

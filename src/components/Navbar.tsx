@@ -1,5 +1,5 @@
 import { useLocale } from '../utils/locale';
-import { Folder, LayoutGrid, Upload } from 'lucide-react';
+import { Download, Folder, LayoutGrid, Upload } from 'lucide-react';
 import { NexShelfLogo } from './NexShelfLogo';
 
 interface NavbarProps {
@@ -57,6 +57,11 @@ export function Navbar({
             <LayoutGrid className="h-4 w-4" aria-hidden="true" />
             <span className="hidden min-[480px]:inline">{t("Settings")}</span>
           </button>
+          <a href="/?install=1" aria-label={t('Install NexShelf')}
+            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-2.5 text-sm text-slate-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-amber-400">
+            <Download className="size-4" aria-hidden="true" />
+            <span className="hidden lg:inline">{t('Install app')}</span>
+          </a>
           <button
             type="button"
             onClick={onOpenUpload}
