@@ -1,3 +1,4 @@
+import { bytesToBase64, decodeDocumentText } from './documentSource';
 import JSZip from 'jszip';
 
 const MAX_ARCHIVE_BYTES = 24 * 1024 * 1024;
@@ -5,7 +6,7 @@ const MAX_ARCHIVE_ENTRIES = 2500;
 const MAX_PDF_PAGES = 800;
 const MAX_EXTRACTED_CHARS = 4_000_000;
 
-async function openDocumentArchive(bytes: Uint8Array) {
+export async function openDocumentArchive(bytes: Uint8Array) {
   const zip = await JSZip.loadAsync(bytes);
   if (Object.keys(zip.files).length > MAX_ARCHIVE_ENTRIES) {
     throw new Error('This archive contains too many files.');
@@ -108,11 +109,11 @@ export function decodeHtmlEntities(input: string): string {
   return input
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
       const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
     })
     .replace(/&#(\d+);/g, (_, dec) => {
       const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
     })
     .replace(/&([a-zA-Z]+);/g, (match, name) => {
       const lower = name.toLowerCase();
@@ -448,7 +449,7 @@ export function parseLatexText(raw: string): {
   };
 }
 
-export function parseRtfText(raw: string): string {
+export function parseRtfText(raw: string, asHtml = false): string {
   const skipDestinations = new Set([
     'fonttbl',
     'colortbl',
@@ -472,21 +473,48 @@ export function parseRtfText(raw: string): string {
     'xmlnstbl',
   ]);
 
-  const stack: Array<{ uc: number; skip: boolean }> = [{ uc: 1, skip: false }];
+  const base = { uc: 1, skip: false, bold: false, italic: false, underline: false, align: 'start' };
+  const stack = [base];
+  const html: string[] = [];
+  let run = '';
+  let paragraph = '';
+  let encoding = new TextDecoder('windows-1252');
   let out = '';
   let skipChars = 0;
 
-  const current = () => stack[stack.length - 1] || { uc: 1, skip: false };
+  const current = () => stack[stack.length - 1];
+  const flushRun = () => {
+    if (!asHtml || !run) return;
+    const { bold, italic, underline } = current();
+    let escaped = run.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (bold) escaped = `<strong>${escaped}</strong>`;
+    if (italic) escaped = `<em>${escaped}</em>`;
+    if (underline) escaped = `<u>${escaped}</u>`;
+    paragraph += escaped;
+    run = '';
+  };
+  const finishParagraph = () => {
+    flushRun();
+    if (!asHtml) return;
+    html.push(`<p dir="auto" style="white-space:pre-wrap;text-align:${current().align}">${paragraph || '<br>'}</p>`);
+    paragraph = '';
+  };
+  const append = (text: string) => {
+    if (asHtml) run += text;
+    else out += text;
+  };
 
   for (let i = 0; i < raw.length; i += 1) {
     const ch = raw[i];
 
     if (ch === '{') {
       const prev = current();
-      stack.push({ uc: prev.uc, skip: prev.skip });
+      flushRun();
+      stack.push({ ...prev });
       continue;
     }
     if (ch === '}') {
+      flushRun();
       if (stack.length > 1) stack.pop();
       continue;
     }
@@ -503,7 +531,7 @@ export function parseRtfText(raw: string): string {
         i += 1;
         if (!current().skip) {
           if (skipChars > 0) skipChars -= 1;
-          else out += next;
+          else append(next);
         }
         continue;
       }
@@ -516,13 +544,13 @@ export function parseRtfText(raw: string): string {
 
       if (next === '~') {
         i += 1;
-        if (!current().skip) out += ' ';
+        if (!current().skip) append(' ');
         continue;
       }
 
       if (next === '-' || next === '_') {
         i += 1;
-        if (!current().skip && next === '_') out += '-';
+        if (!current().skip && next === '_') append('-');
         continue;
       }
 
@@ -535,7 +563,7 @@ export function parseRtfText(raw: string): string {
               skipChars -= 1;
             } else {
               const code = Number.parseInt(hex, 16);
-              out += String.fromCharCode(code);
+              append(encoding.decode(Uint8Array.of(code)));
             }
           }
           continue;
@@ -552,6 +580,15 @@ export function parseRtfText(raw: string): string {
           current().skip = true;
           continue;
         }
+        if (word === 'bin' && param !== null) {
+          i += Math.max(0, param);
+          continue;
+        }
+        if (word === 'ansicpg' && param !== null) {
+          try { encoding = new TextDecoder(param === 65001 ? 'utf-8' : `windows-${param}`); }
+          catch { /* Use the current code page when the browser lacks the requested one. */ }
+          continue;
+        }
         if (word === 'uc' && param !== null) {
           current().uc = Math.max(0, param);
           continue;
@@ -559,7 +596,7 @@ export function parseRtfText(raw: string): string {
         if (word === 'u' && param !== null) {
           if (!current().skip) {
             const code = param < 0 ? param + 65536 : param;
-            out += String.fromCodePoint(code);
+            if (code >= 0 && code <= 65535) append(String.fromCharCode(code));
             skipChars = current().uc;
           }
           continue;
@@ -567,21 +604,32 @@ export function parseRtfText(raw: string): string {
 
         if (!current().skip) {
           if (word === 'par' || word === 'line') {
-            out += '\n\n';
+            if (!asHtml) append('\n\n');
+            else if (word === 'par') finishParagraph();
+            else { flushRun(); paragraph += '<br>'; }
           } else if (word === 'tab') {
-            out += ' ';
+            append(asHtml ? '\t' : ' ');
+          } else if (asHtml && (word === 'b' || word === 'i' || word === 'ul' || word === 'ulnone' || word === 'plain')) {
+            flushRun();
+            const state = current();
+            if (word === 'plain') Object.assign(state, { bold: false, italic: false, underline: false });
+            else if (word === 'b') state.bold = param !== 0;
+            else if (word === 'i') state.italic = param !== 0;
+            else state.underline = word === 'ul' && param !== 0;
+          } else if (asHtml && ['ql', 'qr', 'qc', 'qj', 'pard'].includes(word)) {
+            current().align = word === 'qr' ? 'right' : word === 'qc' ? 'center' : word === 'qj' ? 'justify' : 'start';
           } else if (word === 'emdash') {
-            out += '—';
+            append('—');
           } else if (word === 'endash') {
-            out += '–';
+            append('–');
           } else if (word === 'lquote') {
-            out += '‘';
+            append('‘');
           } else if (word === 'rquote') {
-            out += '’';
+            append('’');
           } else if (word === 'ldblquote') {
-            out += '“';
+            append('“');
           } else if (word === 'rdblquote') {
-            out += '”';
+            append('”');
           }
         }
         continue;
@@ -594,12 +642,13 @@ export function parseRtfText(raw: string): string {
       if (skipChars > 0) {
         skipChars -= 1;
       } else {
-        out += ch;
+        append(ch);
       }
     }
   }
 
-  return normalizeExtractedText(out);
+  if (asHtml && (run || paragraph)) finishParagraph();
+  return asHtml ? html.join('') : normalizeExtractedText(out);
 }
 
 const OLE_METADATA_NOISE =
@@ -691,10 +740,10 @@ export function parseDocBytes(bytes: Uint8Array): {
     return { text: parseRtfText(new TextDecoder('latin1').decode(bytes)) };
   }
   if (/^(<!doctype\s+html|<html|<body)/i.test(probe)) {
-    return parseHtmlText(new TextDecoder('utf-8', { fatal: false }).decode(bytes));
+    return parseHtmlText(decodeDocumentText(bytes));
   }
   if (probe.startsWith('<?xml')) {
-    return parseXmlText(new TextDecoder('utf-8', { fatal: false }).decode(bytes));
+    return parseXmlText(decodeDocumentText(bytes));
   }
 
   // OLE2 Compound Binary (.doc): starts with D0 CF 11 E0 A1 B1 1A E1
@@ -708,7 +757,7 @@ export function parseDocBytes(bytes: Uint8Array): {
   if (!isOle2) {
     // Plain text masquerading as .doc
     const utf8 = normalizeExtractedText(
-      new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+      decodeDocumentText(bytes)
     );
     if (utf8 && !/[\x01-\x08\x0E-\x1F]/.test(utf8.slice(0, 200))) {
       return { text: utf8 };
@@ -842,7 +891,8 @@ function resolveRelativePath(baseDir: string, rel: string): string {
   return resolved.join('/');
 }
 
-export async function parseEpubBytes(bytes: Uint8Array): Promise<{
+export async function parseEpubBytes(bytes: Uint8Array, includeLayout = false): Promise<{
+  chapters?: string[];
   text: string;
   suggestedTitle?: string;
   suggestedAuthor?: string;
@@ -898,10 +948,53 @@ export async function parseEpubBytes(bytes: Uint8Array): Promise<{
   }
 
   const chapterTexts: string[] = [];
+  const chapters: string[] = [];
+  const images = new Map<string, string>();
+  let layoutSize = 0;
+  const stylesheets = new Map<string, string>();
   for (const path of chapterPaths) {
     const file = zip.file(path);
     if (!file) continue;
     const html = await file.text();
+    if (includeLayout) {
+      const directory = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+      const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? html;
+      const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '';
+      const styles: string[] = head.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi) ?? [];
+      for (const [tag] of head.matchAll(/<link\b[^>]*>/gi)) {
+        if (!/\brel=["']stylesheet["']/i.test(tag)) continue;
+        const href = tag.match(/\bhref=["']([^"']+)["']/i)?.[1];
+        if (!href) continue;
+        let asset: string;
+        try { asset = resolveRelativePath(directory, decodeURIComponent(href)); }
+        catch { continue; }
+        if (!stylesheets.has(asset)) {
+          const css = await zip.file(asset)?.text();
+          if (css === undefined) continue;
+          stylesheets.set(asset, `<style>${css.replace(/<(?=\/style)/gi, '\\3c ')}</style>`);
+        }
+        styles.push(stylesheets.get(asset)!);
+      }
+      const replacements = new Map<string, string>();
+      for (const match of body.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)) {
+        const source = match[1];
+        let asset: string;
+        try { asset = resolveRelativePath(directory, decodeURIComponent(source)); }
+        catch { continue; }
+        const extension = asset.match(/\.(png|jpe?g|gif|webp|avif)$/i)?.[1]?.toLowerCase();
+        if (!extension) continue;
+        if (!images.has(asset)) {
+          const image = await zip.file(asset)?.read();
+          if (!image || images.size >= 300) continue;
+          images.set(asset, `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${bytesToBase64(image)}`);
+        }
+        replacements.set(match[0], match[0].replace(source, images.get(asset)!));
+      }
+      const chapter = styles.join('') + body.replace(/<img\b[^>]*>/gi, tag => replacements.get(tag) ?? tag);
+      layoutSize += chapter.length;
+      if (layoutSize > MAX_ARCHIVE_BYTES) throw new Error('EPUB rendering exceeds the preview limit.');
+      chapters.push(chapter);
+    }
     const parsed = parseHtmlText(html);
     if (parsed.text.trim().length > 0) {
       chapterTexts.push(parsed.text);
@@ -909,6 +1002,7 @@ export async function parseEpubBytes(bytes: Uint8Array): Promise<{
   }
 
   return {
+    ...(includeLayout ? { chapters } : {}),
     text: normalizeExtractedText(chapterTexts.join('\n\n')),
     suggestedTitle,
     suggestedAuthor,
@@ -1001,7 +1095,7 @@ export async function parsePagesBytes(bytes: Uint8Array): Promise<{
   const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
   if (!isZip) {
     // Some legacy exports or tests may pass XML/plain text
-    const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    const text = decodeDocumentText(bytes);
     if (text.trimStart().startsWith('<?xml') || text.includes('<sl:')) {
       return parseXmlText(text);
     }
@@ -1063,7 +1157,7 @@ export async function parseDocumentBuffer(
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const ext = getFileExtension(filename);
 
-  const decodeUtf8 = () => new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  const decodeUtf8 = () => decodeDocumentText(bytes);
 
   // Magic-byte sniffing for ZIP/PDF/RTF when extension is ambiguous or "other"
   const isPdfMagic =

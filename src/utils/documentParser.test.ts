@@ -221,3 +221,9 @@ test('parses .pdf binary stream via pdfjs-dist', async () => {
   assert.equal(parsed.detectedFormat, '.pdf');
   assert.ok(parsed.text.includes('Hello from PDF library codex!'));
 });
+
+test('decodes BOM-marked UTF-16 documents and preserves multilingual text', async () => {
+  const original = 'বাংলা 日本語 العربية';
+  const bytes = Uint8Array.from([0xff, 0xfe, ...Buffer.from(original, 'utf16le')]);
+  assert.equal((await parseDocumentBuffer('notes.txt', bytes)).text, original);
+});

@@ -1,3 +1,4 @@
+import { useLocale } from './utils/locale';
 import { NexShelfLogo } from './components/NexShelfLogo';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -94,6 +95,7 @@ import { KeyboardShortcutsOverlay } from './components/KeyboardShortcutsOverlay'
 import { ShelfAtmosphereParticles } from './components/ShelfAtmosphereParticles';
 import { CollectionsModal } from './components/CollectionsModal';
 
+const DocumentReader = lazy(() => import('./components/DocumentReader'));
 const OriginalPdfReader = lazy(() => import('./components/OriginalPdfReader'));
 const BookReaderModal = lazy(() => import('./components/BookReaderModal').then(module => ({ default: module.BookReaderModal })));
 
@@ -102,6 +104,7 @@ const UploadModal = lazy(() => import('./components/UploadModal').then(module =>
 const ReadingGoalsModal = lazy(() => import('./components/ReadingGoalsModal').then(module => ({ default: module.ReadingGoalsModal })));
 
 export default function App() {
+  const { t } = useLocale();
   const [books, setBooks] = useState<Book[]>(SEED_BOOKS);
   const [listView, setListView] = useState(() => {
     try { return localStorage.getItem('nexshelf-list-view') === 'true'; } catch { return false; }
@@ -980,11 +983,11 @@ export default function App() {
                 onClick={handleClearSearch}
                 className="font-semibold text-amber-300 underline underline-offset-4 hover:text-amber-200"
               >
-                Clear search
+                {t("Clear search")}
               </button>
               {activeSection !== 'all' && (
                 <button type="button" className="font-semibold text-amber-300 underline" onClick={() => setActiveSection('all')}>
-                  Search all shelves
+                  {t("Search all shelves")}
                 </button>
               )}
               {searchNotice && <p role="status" className="w-full">{searchNotice}</p>}
@@ -997,7 +1000,7 @@ export default function App() {
             <LibraryShelf
               key={shelf.id}
               shelf={shelf}
-              displayTitle={resolveShelfTitle(shelf, shelfOrg.customShelfTitles)}
+              displayTitle={shelfOrg.customShelfTitles[shelf.id] || t(resolveShelfTitle(shelf, shelfOrg.customShelfTitles))}
               shelfIndex={index}
               listView={listView}
               books={filteredBooksByShelf[shelf.id]}
@@ -1031,7 +1034,7 @@ export default function App() {
 
       {pendingUpdate && !activeBook && (
         <div role="status" className="fixed bottom-3 left-3 z-40 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-3 rounded-lg border border-white/15 bg-slate-950 p-3 text-sm text-slate-100">
-          <span>A NexShelf update is ready.</span>
+          <span>{t("A NexShelf update is ready.")}</span>
           <button type="button" className="font-semibold text-amber-200 underline" onClick={() => {
             if (pendingUpdate.state === 'activated') {
               window.location.reload();
@@ -1040,7 +1043,7 @@ export default function App() {
             navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
             pendingUpdate.postMessage('activate-update');
             setPendingUpdate(null);
-          }}>Update and reload</button>
+          }}>{t("Update and reload")}</button>
         </div>
       )}
 
@@ -1055,17 +1058,17 @@ export default function App() {
             } catch (error) {
               setStorageNotice(error instanceof Error ? error.message : 'Could not restore this book.');
             }
-          }}>Undo</button>
-          <button type="button" className="underline" onClick={() => setRemovedBook(null)}>Dismiss</button>
+          }}>{t("Undo")}</button>
+          <button type="button" className="underline" onClick={() => setRemovedBook(null)}>{t("Dismiss")}</button>
         </div>
       )}
       {storageNotice && (
         <div role="alert" className="fixed right-4 top-16 z-[60] max-w-sm rounded-lg bg-rose-950 px-4 py-3 text-sm text-white">
           {storageNotice}
-          <button type="button" className="ml-2 underline" onClick={() => setStorageNotice('')}>Dismiss</button>
+          <button type="button" className="ml-2 underline" onClick={() => setStorageNotice('')}>{t("Dismiss")}</button>
         </div>
       )}
-      <Suspense fallback={<p role="status" className="fixed inset-x-0 bottom-4 z-50 text-center">Loading…</p>}>
+      <Suspense fallback={<p role="status" className="fixed inset-x-0 bottom-4 z-50 text-center">{t("Loading…")}</p>}>
         {activeBook?.originalPdf ? (
           <OriginalPdfReader
             key={activeBook.id}
@@ -1074,6 +1077,17 @@ export default function App() {
             onClose={handleCloseReader}
             onProgressChange={refreshMetadataMaps}
             onDelete={handleDeletePersonalBook}
+          />
+        ) : activeBook?.originalDocument ? (
+          <DocumentReader
+            key={activeBook.id}
+            book={activeBook}
+            initialPage={activeBookInitialPage}
+            onClose={handleCloseReader}
+            onProgressChange={refreshMetadataMaps}
+            onDelete={handleDeletePersonalBook}
+            collections={collections}
+            onToggleCollection={handleToggleBookInCollection}
           />
         ) : activeBook && (
           <BookReaderModal

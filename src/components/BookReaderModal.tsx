@@ -1,3 +1,4 @@
+import { useLocale } from '../utils/locale';
 import { useModalFocus } from '../utils/useModalFocus';
 import { NexShelfLogo } from './NexShelfLogo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -108,6 +109,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   onDeletePersonalBook,
   onClose,
 }) => {
+  const { t } = useLocale();
   const modalRef = useModalFocus();
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 900 : false
@@ -765,7 +767,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
                 setNotesOpen(false);
               }}
               aria-expanded={tocOpen}
-              aria-label="Toggle Table of Contents"
+              aria-label={t("Toggle Table of Contents")}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                 tocOpen
                   ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
@@ -788,7 +790,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             <button
               type="button"
               onClick={handleClose}
-              aria-label="Close reader"
+              aria-label={t("Close reader")}
               className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -891,7 +893,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             {/* Font Size Segmented Control */}
             <div
               role="group"
-              aria-label="Font size"
+              aria-label={t("Font size")}
               className="reader-quick-style flex items-center rounded-lg border border-white/10 bg-slate-900 p-0.5 text-xs"
             >
               {(['small', 'medium', 'large'] as FontSizeOption[]).map((sz) => (
@@ -914,7 +916,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             {/* Paper Theme Switcher */}
             <div
               role="group"
-              aria-label="Paper theme"
+              aria-label={t("Paper theme")}
               className="reader-quick-style flex flex-wrap items-center rounded-lg border border-white/10 bg-slate-900 p-0.5 text-xs"
             >
               {PAPER_THEME_LIST.map((t) => (
@@ -981,7 +983,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
               }}
               aria-expanded={prefsOpen}
               data-testid="reader-preferences-toggle"
-              aria-label="Open reading preferences drawer"
+              aria-label={t("Open reading preferences drawer")}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                 prefsOpen
                   ? 'border-amber-500/55 bg-amber-500/20 text-amber-200'
@@ -1012,7 +1014,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
               }`}
             >
               <StickyNote className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-              <span className="hidden sm:inline">Notes</span>
+              <span className="hidden sm:inline">{t("Notes")}</span>
               {sortedNotes.length > 0 && (
                 <span className="rounded bg-white/10 px-1.5 py-0.2 text-[11px] tabular-nums text-amber-200">
                   {sortedNotes.length}
@@ -1024,7 +1026,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
               type="button"
               onClick={handleToggleBookmark}
               aria-pressed={isCurrentBookmarked}
-              aria-label={isCurrentBookmarked ? 'Remove bookmark' : 'Bookmark current page'}
+              aria-label={isCurrentBookmarked ? t("Remove bookmark") : t("Bookmark current page")}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                 isCurrentBookmarked
                   ? 'border-amber-500/60 bg-amber-500/20 text-amber-300'
@@ -1097,17 +1099,17 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
         {/* Table of Contents & Bookmarks Drawer */}
         {tocOpen && (
           <aside
-            aria-label="Table of contents and bookmarks"
+            aria-label={t("Table of contents and bookmarks")}
             className="absolute top-3 left-3 bottom-3 z-40 flex w-72 max-w-[calc(100%-1.5rem)] shrink-0 flex-col rounded-xl border border-white/15 bg-[#0B0F19]/95 p-4 shadow-2xl backdrop-blur-xl xl:static xl:h-full xl:max-h-[1050px]"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
               <h3 className="font-display text-sm font-semibold text-slate-100">
-                Table of Contents
+                {t("Table of Contents")}
               </h3>
               <button
                 type="button"
                 onClick={() => setTocOpen(false)}
-                aria-label="Close Table of Contents"
+                aria-label={t("Close Table of Contents")}
                 className="rounded p-1 text-slate-400 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -1242,13 +1244,13 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
               <div className="flex items-center gap-2">
                 <StickyNote className="h-4 w-4 text-amber-400" aria-hidden="true" />
                 <h3 className="font-display text-sm font-semibold text-slate-100">
-                  Page Notes
+                  {t("Page Notes")}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setNotesOpen(false)}
-                aria-label="Close Page Notes"
+                aria-label={t("Close Page Notes")}
                 className="rounded p-1 text-slate-400 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -1266,7 +1268,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
                 </div>
                 <div
                   role="group"
-                  aria-label="Choose visible page to annotate"
+                  aria-label={t("Choose visible page to annotate")}
                   className="grid grid-cols-2 gap-2"
                 >
                   {[pageIndex, ...(isMobile || pageIndex + 1 >= totalPages ? [] : [pageIndex + 1])].map(
@@ -1419,13 +1421,13 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
                 <h3 className="font-display text-sm font-semibold text-slate-100">
-                  Reading Preferences
+                  {t("Reading Preferences")}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPrefsOpen(false)}
-                aria-label="Close Reading Preferences"
+                aria-label={t("Close Reading Preferences")}
                 className="rounded p-1 text-slate-400 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -1455,7 +1457,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
                 </div>
                 <div
                   role="group"
-                  aria-label="Reader page theme"
+                  aria-label={t("Reader page theme")}
                   data-testid="drawer-paper-theme-group"
                   className="grid grid-cols-2 gap-2"
                 >
@@ -1573,7 +1575,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
                     onClick={stopSpeech}
                     disabled={speechStatus === 'idle'}
                     data-testid="speech-stop-btn"
-                    aria-label="Stop reading aloud"
+                    aria-label={t("Stop reading aloud")}
                     className="inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-slate-200 transition-colors hover:bg-white/10 disabled:opacity-40"
                   >
                     <Square className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1674,12 +1676,12 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
           <button
             type="button"
             onClick={() => handleTurnPage('prev')}
-            aria-label="Previous"
+            aria-label={t("Previous")}
             disabled={pageIndex <= 0}
             className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/10 disabled:opacity-40"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden min-[400px]:inline">Previous</span>
+            <span className="hidden min-[400px]:inline">{t("Previous")}</span>
           </button>
 
           <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
@@ -1696,7 +1698,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             </div>
             <input
               type="range"
-              aria-label="Reading progress page scrubber"
+              aria-label={t("Reading progress page scrubber")}
               min={0}
               max={Math.max(0, maxSpreadStart)}
               step={isMobile ? 1 : 2}
@@ -1711,13 +1713,13 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
           <button
             type="button"
             onClick={() => handleTurnPage('next')}
-            aria-label="Next"
+            aria-label={t("Next")}
             disabled={
               isMobile ? pageIndex >= totalPages - 1 : pageIndex + 2 >= totalPages
             }
             className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-300 whitespace-nowrap transition-colors hover:bg-amber-500/25 disabled:opacity-40"
           >
-            <span className="hidden min-[400px]:inline">Next</span>
+            <span className="hidden min-[400px]:inline">{t("Next")}</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>

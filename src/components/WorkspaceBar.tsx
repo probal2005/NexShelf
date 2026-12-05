@@ -1,3 +1,4 @@
+import { LanguageSetting, useLocale } from '../utils/locale';
 import { NexShelfLogo } from './NexShelfLogo';
 import React from 'react';
 import { exportLibraryBackup, importLibraryBackup } from '../services/storageService';
@@ -161,6 +162,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   onCloseSettings,
   customShelfTitles,
 }) => {
+  const { t } = useLocale();
   const settingsDialog = React.useRef<HTMLDialogElement>(null);
   const settingsHeading = React.useRef<HTMLHeadingElement>(null);
   const analyticsRegion = React.useRef<HTMLDivElement>(null);
@@ -217,7 +219,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
 
   return (
     <section
-      aria-label="Library catalog search and controls"
+      aria-label={t("Library catalog search and controls")}
       className="mx-auto library-container px-4 pt-2.5 pb-2 sm:px-6 lg:px-8"
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,48rem)_minmax(10rem,1fr)]">
@@ -250,7 +252,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
             onClick={onRefreshQuote}
             disabled={isLoadingQuote}
             data-testid="refresh-quote-btn"
-            aria-label="Fetch a new literary quote"
+            aria-label={t("Fetch a new literary quote")}
             className="absolute right-0.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-slate-300 hover:bg-white/5 hover:text-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-amber-400"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoadingQuote ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
@@ -270,9 +272,9 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
           <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3.5 sm:px-8">
             <NexShelfLogo className="h-7 w-7 shrink-0" />
             <h2 id="workspace-settings-title" ref={settingsHeading} tabIndex={-1} className="font-display flex-1 text-lg text-amber-100 outline-none">
-              NexShelf Settings
+              {t("NexShelf Settings")}
             </h2>
-            <button type="button" onClick={onCloseSettings} aria-label="Close settings" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 hover:bg-white/10">
+            <button type="button" onClick={onCloseSettings} aria-label={t("Close settings")} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 hover:bg-white/10">
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </header>
@@ -280,7 +282,8 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="library-container mx-auto grid gap-5 px-4 py-5 md:grid-cols-2 sm:px-8">
               <section aria-labelledby="settings-appearance" className="min-w-0 self-start space-y-4 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
-                <h3 id="settings-appearance" className="flex items-center gap-2 text-lg font-semibold"><Lightbulb className="h-5 w-5 text-amber-300" aria-hidden="true" /> Appearance</h3>
+                <h3 id="settings-appearance" className="flex items-center gap-2 text-lg font-semibold"><Lightbulb className="h-5 w-5 text-amber-300" aria-hidden="true" /> {t("Appearance")}</h3>
+                <LanguageSetting />
                 <div
                   data-testid="shelf-texture-control"
                   data-shelf-texture={activeShelfTexture}
@@ -288,7 +291,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                 >
                   <label htmlFor="shelf-texture-select" className="flex items-center gap-2 text-sm font-semibold">
                     <ImageIcon className="h-4 w-4 text-amber-300" aria-hidden="true" />
-                    Shelf Texture
+                    {t("Shelf Texture")}
                   </label>
                   <select
                     id="shelf-texture-select"
@@ -306,7 +309,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
 
                 <div>
                   <label htmlFor="atmosphere-intensity-slider" className="flex justify-between gap-2 text-sm font-semibold">
-                    Atmosphere
+                    {t("Atmosphere")}
                     <span className="tabular-nums text-amber-300">{atmosphereIntensity}%</span>
                   </label>
                   <input
@@ -323,11 +326,11 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                 </div>
 
                 <div className="space-y-2.5 border-t border-white/10 pt-3">
-                  <h3 className="text-sm font-semibold">Lighting</h3>
+                  <h3 className="text-sm font-semibold">{t("Lighting")}</h3>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={onToggleLamp} aria-pressed={lampWarmth} className={settingsButtonClass}>
                       <Lightbulb className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                      {lampWarmth ? 'Lamp On' : 'Lamp Dim'}
+                      {lampWarmth ? t("Lamp On") : t("Lamp Dim")}
                     </button>
                     <button
                       type="button"
@@ -338,7 +341,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       className={settingsButtonClass}
                     >
                       <Clock className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                      Clock Sync
+                      {t("Clock Sync")}
                     </button>
                     <button
                       type="button"
@@ -354,10 +357,10 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     </button>
                   </div>
                   <p className="text-xs text-slate-400">
-                    {weatherProfile.kelvinLabel} · {autoClockSync ? (localTimeLabel ? `Local time ${localTimeLabel}` : 'Clock sync active') : 'Manual lighting'}
+                    {weatherProfile.kelvinLabel} · {autoClockSync ? (localTimeLabel ? `Local time ${localTimeLabel}` : t("Clock sync active")) : t("Manual lighting")}
                   </p>
                   <label data-testid="manual-lighting-control" className="block space-y-1.5 text-sm">
-                    <span className="font-medium">Manual Library Lighting</span>
+                    <span className="font-medium">{t("Manual Library Lighting")}</span>
                     <select
                       data-testid="manual-lighting-select"
                       disabled={autoClockSync}
@@ -374,7 +377,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
               </section>
               <div className="min-w-0 space-y-5">
                 <section aria-labelledby="settings-audio" className="space-y-4 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
-                  <h3 id="settings-audio" className="flex items-center gap-2 text-lg font-semibold"><Headphones className="h-5 w-5 text-amber-300" aria-hidden="true" /> Audio</h3>
+                  <h3 id="settings-audio" className="flex items-center gap-2 text-lg font-semibold"><Headphones className="h-5 w-5 text-amber-300" aria-hidden="true" /> {t("Audio")}</h3>
                   <button
                     type="button"
                     onClick={onToggleSound}
@@ -383,7 +386,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     className={settingsButtonClass}
                   >
                     {soundMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
-                    {soundMuted ? 'Audio Off' : 'Audio On'}
+                    {soundMuted ? t("Audio Off") : t("Audio On")}
                   </button>
                   <div
                     data-testid="audio-environment-control"
@@ -393,7 +396,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                   >
                     <label htmlFor="audio-environment-select" className="flex items-center gap-2 text-sm font-semibold">
                       <AudioEnvIcon className="h-4 w-4 text-amber-300" aria-hidden="true" />
-                      Audio Environment
+                      {t("Audio Environment")}
                     </label>
                     <select
                       id="audio-environment-select"
@@ -414,7 +417,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                   </div>
                 </section>
                 <section aria-labelledby="settings-reading" className="space-y-4 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
-                  <h3 id="settings-reading" className="flex items-center gap-2 text-lg font-semibold"><BookOpen className="h-5 w-5 text-amber-300" aria-hidden="true" /> Reading</h3>
+                  <h3 id="settings-reading" className="flex items-center gap-2 text-lg font-semibold"><BookOpen className="h-5 w-5 text-amber-300" aria-hidden="true" /> {t("Reading")}</h3>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -422,7 +425,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       className={settingsButtonClass}
                     >
                       <BookOpen className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                      Reading Goals
+                      {t("Reading Goals")}
                       <span className="tabular-nums text-amber-200">{goalSummary.pagesRead}/{goalSummary.targetPages}p</span>
                     </button>
                     <button
@@ -436,16 +439,16 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       className={settingsButtonClass}
                     >
                       <BarChart3 className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                      {analyticsOpen ? 'Hide Analytics' : 'Reading Analytics'}
+                      {analyticsOpen ? t("Hide Analytics") : t("Reading Analytics")}
                     </button>
                   </div>
                 </section>
                 <section aria-labelledby="settings-data" className="space-y-3 rounded-xl border border-white/10 bg-slate-950/40 p-4 sm:p-5">
-                  <h3 id="settings-data" className="flex items-center gap-2 text-lg font-semibold"><CircleHelp className="h-5 w-5 text-amber-300" aria-hidden="true" /> Data &amp; Help</h3>
-                  <p className="text-sm text-slate-300">Save your personal books, reading progress, notes, bookmarks, and collections to a file. Restore merges the backup with this library.</p>
+                  <h3 id="settings-data" className="flex items-center gap-2 text-lg font-semibold"><CircleHelp className="h-5 w-5 text-amber-300" aria-hidden="true" /> {t("Data & Help")}</h3>
+                  <p className="text-sm text-slate-300">{t("Save your personal books, reading progress, notes, bookmarks, and collections to a file. Restore merges the backup with this library.")}</p>
                   <label className="flex items-start gap-2 text-sm text-slate-200">
                     <input type="checkbox" checked={includeDownloads} onChange={event => setIncludeDownloads(event.target.checked)} className="mt-1 accent-amber-400" />
-                    Include downloaded full editions
+                    {t("Include downloaded full editions")}
                   </label>
                   <div className="flex flex-wrap gap-3">
                     <button type="button" disabled={busy} className={settingsButtonClass} onClick={async () => {
@@ -463,9 +466,9 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       } finally {
                         setBusy(false);
                       }
-                    }}>Download backup</button>
+                    }}>{t("Download backup")}</button>
                     <label className={`${settingsButtonClass} cursor-pointer focus-within:outline focus-within:outline-amber-300`}>
-                      Restore backup
+                      {t("Restore backup")}
                       <input className="sr-only" type="file" accept=".json,application/json" disabled={busy} onChange={async event => {
                         const file = event.currentTarget.files?.[0];
                         event.currentTarget.value = '';
@@ -483,10 +486,10 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                       }} />
                     </label>
                   </div>
-                  {status && <p role="status" className="text-sm text-amber-100">{status}</p>}
+                  {status && <p role="status" className="text-sm text-amber-100">{t(status)}</p>}
                   <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                    <button type="button" onClick={() => openFromSettings(onOpenGuide)} className={settingsButtonClass}>Library Guide</button>
-                    <button type="button" onClick={() => openFromSettings(onOpenShortcuts)} className={settingsButtonClass}>Keyboard Shortcuts</button>
+                    <button type="button" onClick={() => openFromSettings(onOpenGuide)} className={settingsButtonClass}>{t("Library Guide")}</button>
+                    <button type="button" onClick={() => openFromSettings(onOpenShortcuts)} className={settingsButtonClass}>{t("Keyboard Shortcuts")}</button>
                   </div>
                 </section>
               </div>
@@ -500,7 +503,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
         <form onSubmit={onSearchSubmit} className="flex min-w-0 flex-1 items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <label htmlFor="library-search-input" className="sr-only">
-              Search books by title, author, or subject
+              {t("Search by title, author or subject")}
             </label>
             <Search
               className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -511,14 +514,14 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search by title, author or subject"
+              placeholder={t("Search by title, author or subject")}
               className="w-full rounded-lg border border-white/10 bg-slate-950/75 py-2 pr-9 pl-9 text-sm text-slate-100 placeholder-slate-400 transition-colors focus:border-amber-500/60 focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={onClearSearch}
-                aria-label="Clear search query"
+                aria-label={t("Clear search query")}
                 className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-3.5 w-3.5" />
@@ -530,13 +533,13 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
             disabled={isSearchingRemote}
             className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-sm font-medium text-amber-300 whitespace-nowrap shrink-0 transition-colors hover:bg-amber-500/25 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-amber-400"
           >
-            {isSearchingRemote ? 'Searching...' : 'Search'}
+            {t(isSearchingRemote ? 'Searching...' : 'Search')}
           </button>
         </form>
 
         <div
           role="group"
-          aria-label="Filter shelves by category"
+          aria-label={t("Filter shelves by category")}
           className="shelf-scroll flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-lg bg-slate-950/60 p-1"
         >
           {filters.map((f) => {
@@ -553,7 +556,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
                     : 'text-slate-300 hover:bg-white/5 hover:text-white'
                 }`}
               >
-                {f.label}
+                {f.id !== 'all' && customShelfTitles[f.id]?.trim() ? f.label : t(f.label)}
               </button>
             );
           })}
@@ -561,7 +564,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
       </div>
 
       <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
-        <span className="lg:hidden">Swipe the shelf filters to see more</span>
+        <span className="lg:hidden">{t("Swipe the shelf filters to see more")}</span>
         <button type="button" aria-pressed={listView} onClick={onToggleListView} className="ml-auto min-h-9 rounded-md border border-white/15 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/10 aria-pressed:border-amber-400/50 aria-pressed:text-amber-200">
           List view
         </button>
@@ -569,7 +572,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
 
       {analyticsOpen && (
         <div ref={analyticsRegion} className="scroll-mt-20">
-          <React.Suspense fallback={<p role="status">Loading analytics…</p>}>
+          <React.Suspense fallback={<p role="status">{t("Loading analytics…")}</p>}>
             <WorkspaceAnalyticsDashboard
               dailyLogs={dailyLogs}
               progressRecords={progressRecords}

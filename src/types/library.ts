@@ -1,3 +1,5 @@
+import type { OriginalDocument } from '../utils/documentSource';
+
 export type ShelfCategory =
   | 'recently-read'
   | 'classics'
@@ -44,6 +46,7 @@ export interface Book {
   content: string;
   sampleContent?: string;
   originalPdf?: { base64: string; pageCount: number };
+  originalDocument?: OriginalDocument;
   /** True once full unabridged text has been downloaded or if local */
   isFullTextLoaded?: boolean;
   isPersonal?: boolean;

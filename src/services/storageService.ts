@@ -1,3 +1,4 @@
+import { MAX_DOCUMENT_BASE64 } from '../utils/documentSource';
 import type {
   Book,
   BookmarkRibbonState,
@@ -576,6 +577,13 @@ function isBackupBook(value: unknown): value is Book {
     ['classics', 'science', 'philosophy', 'personal'].includes(book.category ?? '') &&
     typeof book.summary === 'string' && book.source === 'Personal Shelf' &&
     typeof book.fallbackArt === 'string' &&
+    (book.originalDocument === undefined || (
+      book.originalDocument && typeof book.originalDocument.name === 'string' &&
+      book.originalDocument.name.length > 0 && book.originalDocument.name.length <= 1024 &&
+      typeof book.originalDocument.format === 'string' && book.originalDocument.format.length <= 100 &&
+      typeof book.originalDocument.base64 === 'string' && book.originalDocument.base64.length > 0 &&
+      book.originalDocument.base64.length <= MAX_DOCUMENT_BASE64
+    )) &&
     (book.originalPdf === undefined || (
       book.originalPdf && typeof book.originalPdf.base64 === 'string' &&
       book.originalPdf.base64.length > 0 && book.originalPdf.base64.length <= 27_962_028 &&

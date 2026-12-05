@@ -1,3 +1,5 @@
+import { downloadDocument } from '../utils/documentSource';
+import { useLocale } from '../utils/locale';
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { Bookmark, ChevronLeft, ChevronRight, Download, Minus, Plus, StickyNote, Trash2, X } from 'lucide-react';
@@ -16,6 +18,7 @@ interface Props {
 }
 
 export default function OriginalPdfReader({ book, initialPage, onClose, onProgressChange, onDelete }: Props) {
+  const { t } = useLocale();
   const original = book.originalPdf!;
   const modal = useModalFocus();
   const viewport = useRef<HTMLDivElement>(null);
@@ -126,9 +129,10 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         <NexShelfLogo className="h-7 w-7 shrink-0" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold sm:text-base">{book.title}</h2>
-          <p className="truncate text-xs text-slate-400">Original PDF · {book.author}</p>
+          <p className="truncate text-xs text-slate-400">{t(book.originalDocument ? 'Formatted preview' : 'Original PDF')} · {book.author}</p>
         </div>
-        <button type="button" className={buttonClass} aria-label="Download original PDF" onClick={() => {
+        <button type="button" className={buttonClass} aria-label={t(book.originalDocument ? "Download original file" : "Download original PDF")} onClick={() => {
+          if (book.originalDocument) { downloadDocument(book.originalDocument); return; }
           const bytes = Uint8Array.from(atob(original.base64), char => char.charCodeAt(0));
           const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
           const link = document.createElement('a');
@@ -137,27 +141,27 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
           link.click();
           window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         }}><Download className="h-4 w-4" aria-hidden="true" /></button>
-        <button type="button" className={buttonClass} disabled={deleting} aria-label="Remove PDF from personal shelf" onClick={async () => {
+        <button type="button" className={buttonClass} disabled={deleting} aria-label={t(book.originalDocument ? "Remove document" : "Remove PDF from personal shelf")} onClick={async () => {
           if (!window.confirm(`Remove “${book.title}” from your library?`)) return;
           setDeleting(true);
           try { await onDelete(book.id); onClose(); }
           catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not remove this PDF.'); }
           finally { setDeleting(false); }
         }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
-        <button type="button" className={buttonClass} onClick={onClose} aria-label="Close reader"><X className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className={buttonClass} onClick={onClose} aria-label={t("Close reader")}><X className="h-4 w-4" aria-hidden="true" /></button>
       </header>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/10 px-2 py-2">
-        <button type="button" className={buttonClass} onClick={() => goTo(page - 1)} disabled={page === 0} aria-label="Previous page"><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className={buttonClass} onClick={() => goTo(page - 1)} disabled={page === 0} aria-label={t("Previous page")}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
         <span className="text-xs tabular-nums">Page {page + 1} of {pageCount}</span>
-        <button type="button" className={buttonClass} onClick={() => goTo(page + 1, true)} disabled={page >= pageCount - 1} aria-label="Next page"><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
-        <input type="range" min={1} max={pageCount} value={page + 1} onChange={event => goTo(Number(event.target.value) - 1)} aria-label="Jump to PDF page" className="w-18 accent-amber-400 sm:w-32" />
-        <button type="button" className={buttonClass} aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value - 0.25))}><Minus className="h-4 w-4" aria-hidden="true" /></button>
-        <button type="button" className={buttonClass} aria-label="Zoom in" disabled={zoom >= 2.5} onClick={() => setZoom(value => Math.min(2.5, value + 0.25))}><Plus className="h-4 w-4" aria-hidden="true" /></button>
-        <button type="button" className={buttonClass} aria-pressed={bookmarks.includes(page)} aria-label={bookmarks.includes(page) ? 'Remove bookmark' : 'Bookmark current page'} onClick={() => {
+        <button type="button" className={buttonClass} onClick={() => goTo(page + 1, true)} disabled={page >= pageCount - 1} aria-label={t("Next page")}><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
+        <input type="range" min={1} max={pageCount} value={page + 1} onChange={event => goTo(Number(event.target.value) - 1)} aria-label={t("Jump to PDF page")} className="w-18 accent-amber-400 sm:w-32" />
+        <button type="button" className={buttonClass} aria-label={t("Zoom out")} disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value - 0.25))}><Minus className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className={buttonClass} aria-label={t("Zoom in")} disabled={zoom >= 2.5} onClick={() => setZoom(value => Math.min(2.5, value + 0.25))}><Plus className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className={buttonClass} aria-pressed={bookmarks.includes(page)} aria-label={bookmarks.includes(page) ? t("Remove bookmark") : t("Bookmark current page")} onClick={() => {
           setBookmarks(toggleBookBookmark(book.id, page));
           onProgressChange();
         }}><Bookmark className={`h-4 w-4 ${bookmarks.includes(page) ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" /></button>
-        <button type="button" className={buttonClass} aria-expanded={notesOpen} aria-label="Page note" onClick={() => setNotesOpen(value => !value)}><StickyNote className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className={buttonClass} aria-expanded={notesOpen} aria-label={t("Page note")} onClick={() => setNotesOpen(value => !value)}><StickyNote className="h-4 w-4" aria-hidden="true" /></button>
       </div>
       {notesOpen && (
         <form className="flex shrink-0 items-end justify-center gap-2 border-b border-white/10 px-3 py-2" onSubmit={event => {
@@ -171,11 +175,11 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
             <textarea value={note} onChange={event => setNote(event.target.value)} rows={2} maxLength={600}
               className="mt-1 block w-full rounded border border-white/15 bg-slate-950 p-2 text-sm text-slate-100" />
           </label>
-          <button type="submit" className={buttonClass}>Save note</button>
+          <button type="submit" className={buttonClass}>{t("Save note")}</button>
         </form>
       )}
       {error && <p role="alert" className="px-4 py-2 text-sm text-rose-200">{error}</p>}
-      {rendering && !error && <p role="status" className="py-2 text-center text-sm text-slate-300">Rendering PDF page…</p>}
+      {rendering && !error && <p role="status" className="py-2 text-center text-sm text-slate-300">{t("Rendering PDF page…")}</p>}
       <div ref={viewport} className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto w-max min-w-full p-2.5">
           <div className="relative mx-auto w-max">

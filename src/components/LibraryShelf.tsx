@@ -1,3 +1,4 @@
+import { useLocale } from '../utils/locale';
 import { NexShelfLogo } from './NexShelfLogo';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -67,6 +68,7 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
   onOpenBook,
   onOpenUpload,
 }) => {
+  const { t } = useLocale();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const [hoveredSpine, setHoveredSpine] = useState<HoveredSpinePayload | null>(null);
@@ -242,7 +244,7 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
                 <button
                   type="button"
                   onClick={handleCancelRename}
-                  aria-label="Cancel shelf rename"
+                  aria-label={t("Cancel shelf rename")}
                   className="rounded-md border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:bg-white/10"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -297,9 +299,9 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
               onChange={(e) => onSortChange(e.target.value as ShelfSortOption)}
               className="cursor-pointer rounded-md border border-white/10 bg-slate-900/80 py-1.5 pr-7 pl-8 text-xs font-medium text-slate-200 transition-colors hover:border-amber-500/40 focus-visible:outline-2 focus-visible:outline-amber-400"
             >
-              <option value="recent">Recently Added</option>
-              <option value="alphabetical">Alphabetical</option>
-              <option value="progress">Progress</option>
+              <option value="recent">{t("Recently Added")}</option>
+              <option value="alphabetical">{t("Alphabetical")}</option>
+              <option value="progress">{t("Progress")}</option>
             </select>
           </div>
 
@@ -417,8 +419,8 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
                   {shelf.id === 'personal'
                     ? `${displayTitle} is waiting for its first volume.`
                     : shelf.id === 'recently-read'
-                      ? 'No books opened yet.'
-                      : 'No volumes match this filter on this shelf.'}
+                      ? t("No books opened yet.")
+                      : t("No volumes match this filter on this shelf.")}
                 </p>
                 <p className="mt-1 max-w-md text-xs text-slate-300/90">
                   {shelf.id === 'personal'

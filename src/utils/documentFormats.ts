@@ -19,6 +19,7 @@ export const PRIMARY_BOOK_FORMATS = [
 export const ADDITIONAL_BOOK_FORMATS = [
   '.tsv',
   '.mdx',
+  '.markdown',
   '.rst',
   '.org',
   '.xhtml',

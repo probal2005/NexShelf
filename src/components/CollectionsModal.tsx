@@ -1,3 +1,4 @@
+import { useLocale } from '../utils/locale';
 import { useModalFocus } from '../utils/useModalFocus';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -38,6 +39,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
   onOpenBookAtPage,
   onClose,
 }) => {
+  const { t } = useLocale();
   const modalRef = useModalFocus();
   const [selectedView, setSelectedView] = useState<'all' | string>('all');
   const [newName, setNewName] = useState('');
@@ -149,10 +151,10 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
                 id="collections-modal-title"
                 className="font-display text-lg font-semibold tracking-wide text-slate-50"
               >
-                Reading Collections
+                {t("Reading Collections")}
               </h2>
               <p className="text-xs text-slate-400">
-                Group bookmarked volumes into custom reading lists and study folders.
+                {t("Group bookmarked volumes into custom reading lists and study folders.")}
               </p>
             </div>
           </div>
@@ -161,7 +163,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
             type="button"
             onClick={onClose}
             data-testid="close-collections-modal"
-            aria-label="Close Collections"
+            aria-label={t("Close Collections")}
             className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-amber-400"
           >
             <X className="h-4 w-4" />
@@ -172,11 +174,11 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
           {/* Left Pane: Folders & Create Form */}
           <aside
-            aria-label="Collection folders"
+            aria-label={t("Collection folders")}
             className="flex w-full shrink-0 flex-col border-b border-white/10 bg-[#090D16] p-4 md:w-72 md:overflow-y-auto md:border-r md:border-b-0"
           >
             <p className="mb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-              Folders &amp; Lists
+              {t("Folders & Lists")}
             </p>
 
             <div className="space-y-1.5 overflow-y-auto pr-0.5 md:max-h-[340px]">
@@ -192,7 +194,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
               >
                 <span className="flex items-center gap-2 truncate">
                   <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
-                  <span className="truncate">All Bookmarked</span>
+                  <span className="truncate">{t("All Bookmarked")}</span>
                 </span>
                 <span className="ml-2 shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-200">
                   {bookmarkedItems.length}
@@ -239,7 +241,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        aria-label="Cancel renaming folder"
+                        aria-label={t("Cancel renaming folder")}
                         className="rounded p-1 text-slate-400 hover:bg-white/10"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
