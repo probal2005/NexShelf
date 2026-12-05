@@ -105,15 +105,15 @@ export function filterBooksByQuery(books: Book[], query: string, category?: Shel
 export function mergeUniqueBooks(existing: Book[], incoming: Book[]): Book[] {
   const seenIds = new Set(existing.map((b) => b.id));
   const seenTitleAuthor = new Set(
-    existing.map((b) => `${b.title.trim().toLowerCase()}::${b.author.trim().toLowerCase()}`)
+    existing.filter(book => !book.isPersonal).map((b) => `${b.title.trim().toLowerCase()}::${b.author.trim().toLowerCase()}`)
   );
 
   const merged = [...existing];
   for (const book of incoming) {
     const key = `${book.title.trim().toLowerCase()}::${book.author.trim().toLowerCase()}`;
-    if (!seenIds.has(book.id) && !seenTitleAuthor.has(key)) {
+    if (!seenIds.has(book.id) && (book.isPersonal || !seenTitleAuthor.has(key))) {
       seenIds.add(book.id);
-      seenTitleAuthor.add(key);
+      if (!book.isPersonal) seenTitleAuthor.add(key);
       merged.push(book);
     }
   }

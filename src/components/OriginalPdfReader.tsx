@@ -1,8 +1,8 @@
 import { downloadDocument } from '../utils/documentSource';
 import { useLocale } from '../utils/locale';
 import { useEffect, useRef, useState } from 'react';
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-import { Bookmark, ChevronLeft, ChevronRight, Download, Minus, Plus, StickyNote, Trash2, X } from 'lucide-react';
+import type { PDFDocumentProxy, RenderTask, TextLayer } from 'pdfjs-dist';
+import { Bookmark, ChevronLeft, ChevronRight, Download, Minus, Plus, Search, StickyNote, Trash2, X } from 'lucide-react';
 import type { Book } from '../types/library';
 import { getBookBookmarks, getBookPageNotes, getBookProgress, recordBookPageTurn, saveBookPageNote, saveBookProgress, toggleBookBookmark } from '../services/storageService';
 import { openPdf } from '../utils/pdfDocument';
@@ -23,6 +23,14 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
   const modal = useModalFocus();
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const textLayer = useRef<HTMLDivElement>(null);
+  const searchVersion = useRef(0);
+  const pageText = useRef(new Map<number, string>());
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchNotice, setSearchNotice] = useState('');
+  const [foundPage, setFoundPage] = useState<number>();
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [error, setError] = useState('');
   const [page, setPage] = useState(() => Math.max(0, Math.min(original.pageCount - 1,
@@ -70,6 +78,9 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
     if (!pdf || width <= 0) return;
     let disposed = false;
     let task: RenderTask | undefined;
+    let layer: TextLayer | undefined;
+    const textContainer = textLayer.current;
+    textContainer?.replaceChildren();
     setRendering(true);
     setError('');
     void (async () => {
@@ -88,13 +99,26 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         element.style.height = `${display.height}px`;
         task = sourcePage.render({ canvas: element, viewport: display, transform: [ratio, 0, 0, ratio, 0, 0] });
         await task.promise;
+        if (!disposed) setRendering(false);
+        if (!disposed && textContainer) {
+          try {
+            const { TextLayer } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+            if (!disposed) {
+              textContainer.style.setProperty('--total-scale-factor', String(display.scale * display.userUnit));
+              layer = new TextLayer({ textContentSource: sourcePage.streamTextContent({ includeMarkedContent: true }), container: textContainer, viewport: display });
+              await layer.render();
+            }
+          } catch {
+            // The original canvas remains available if the text overlay cannot render.
+          }
+        }
       } catch (reason) {
         if (!disposed) setError(reason instanceof Error ? reason.message : 'Could not display this PDF page.');
       } finally {
         if (!disposed) setRendering(false);
       }
     })();
-    return () => { disposed = true; task?.cancel(); };
+    return () => { disposed = true; task?.cancel(); layer?.cancel(); };
   }, [pdf, page, width, zoom]);
 
   useEffect(() => {
@@ -110,6 +134,51 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
     if (countTurn && target > page) recordBookPageTurn(book.id, page, target, pageCount);
     setPage(target);
     viewport.current?.scrollTo({ top: 0 });
+  }
+
+  useEffect(() => () => { searchVersion.current += 1; }, []);
+
+  function clearSearchResult() {
+    searchVersion.current += 1;
+    setSearching(false);
+    setSearchNotice('');
+    setFoundPage(undefined);
+  }
+
+  async function findNext() {
+    const value = query.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!pdf || !value) return;
+    const version = ++searchVersion.current;
+    setSearching(true);
+    setSearchNotice('');
+    const start = foundPage === page ? page + 1 : page;
+    try {
+      let hasText = false;
+      for (let offset = 0; offset < pdf.numPages; offset++) {
+        const index = (start + offset) % pdf.numPages;
+        let text = pageText.current.get(index);
+        if (text === undefined) {
+          const source = await pdf.getPage(index + 1);
+          const content = await source.getTextContent();
+          if (version !== searchVersion.current) return;
+          text = content.items.flatMap(item => 'str' in item ? [item.str] : []).join(' ')
+            .normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+          pageText.current.set(index, text);
+        }
+        if (text) hasText = true;
+        if (text.includes(value)) {
+          goTo(index);
+          setFoundPage(index);
+          return;
+        }
+      }
+      setFoundPage(undefined);
+      setSearchNotice(hasText ? 'No matches in this PDF.' : 'This PDF has no searchable text.');
+    } catch {
+      if (version === searchVersion.current) setSearchNotice('Could not search this PDF.');
+    } finally {
+      if (version === searchVersion.current) setSearching(false);
+    }
   }
 
   const buttonClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 text-sm text-slate-100 hover:bg-white/10 disabled:opacity-40';
@@ -148,6 +217,8 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
           catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not remove this PDF.'); }
           finally { setDeleting(false); }
         }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className={buttonClass} disabled={!pdf} aria-label={t('Find in PDF')} aria-expanded={searchOpen}
+          onClick={() => { clearSearchResult(); setSearchOpen(value => !value); }}><Search className="h-4 w-4" aria-hidden="true" /></button>
         <button type="button" className={buttonClass} onClick={onClose} aria-label={t("Close reader")}><X className="h-4 w-4" aria-hidden="true" /></button>
       </header>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/10 px-2 py-2">
@@ -163,6 +234,18 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         }}><Bookmark className={`h-4 w-4 ${bookmarks.includes(page) ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" /></button>
         <button type="button" className={buttonClass} aria-expanded={notesOpen} aria-label={t("Page note")} onClick={() => setNotesOpen(value => !value)}><StickyNote className="h-4 w-4" aria-hidden="true" /></button>
       </div>
+      {searchOpen && (
+        <form className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/10 px-3 py-2"
+          onSubmit={event => { event.preventDefault(); void findNext(); }}>
+          <input type="search" aria-label={t('Search PDF text')} placeholder={t('Find in PDF')} value={query} autoFocus
+            onChange={event => { clearSearchResult(); setQuery(event.target.value); }}
+            className="min-h-9 min-w-28 rounded-lg border border-white/15 bg-slate-950 px-2 text-sm" />
+          <button type="submit" className={buttonClass} disabled={!query.trim() || searching}>{t(searching ? 'Searching…' : 'Find next')}</button>
+          <span role="status" className="text-xs text-slate-300">
+            {searchNotice ? t(searchNotice) : foundPage !== undefined ? `${t('Match on page')} ${foundPage + 1}` : ''}
+          </span>
+        </form>
+      )}
       {notesOpen && (
         <form className="flex shrink-0 items-end justify-center gap-2 border-b border-white/10 px-3 py-2" onSubmit={event => {
           event.preventDefault();
@@ -184,6 +267,7 @@ export default function OriginalPdfReader({ book, initialPage, onClose, onProgre
         <div className="mx-auto w-max min-w-full p-2.5">
           <div className="relative mx-auto w-max">
             <canvas ref={canvas} role="img" aria-label={`Original PDF page ${page + 1} of ${pageCount}`} className={`block bg-white ${rendering || error ? 'invisible' : ''}`} />
+            <div ref={textLayer} className={`textLayer nexshelf-pdf-text-layer ${rendering || error ? 'invisible' : ''}`} />
           </div>
         </div>
       </div>

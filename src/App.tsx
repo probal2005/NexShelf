@@ -1,3 +1,4 @@
+import { ReaderErrorBoundary } from './components/ReaderErrorBoundary';
 import { useLocale } from './utils/locale';
 import { NexShelfLogo } from './components/NexShelfLogo';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1086,40 +1087,45 @@ export default function App() {
         </div>
       )}
       <Suspense fallback={<p role="status" className="fixed inset-x-0 bottom-4 z-50 text-center">{t("Loading…")}</p>}>
-        {activeBook?.originalPdf ? (
-          <OriginalPdfReader
-            key={activeBook.id}
-            book={activeBook}
-            initialPage={activeBookInitialPage}
-            onClose={handleCloseReader}
-            onProgressChange={refreshMetadataMaps}
-            onDelete={handleDeletePersonalBook}
-          />
-        ) : activeBook?.originalDocument ? (
-          <DocumentReader
-            key={activeBook.id}
-            book={activeBook}
-            initialPage={activeBookInitialPage}
-            onClose={handleCloseReader}
-            onProgressChange={refreshMetadataMaps}
-            onDelete={handleDeletePersonalBook}
-            collections={collections}
-            onToggleCollection={handleToggleBookInCollection}
-          />
-        ) : activeBook && (
-          <BookReaderModal
-            key={`${activeBook.id}-${activeBook.isFullTextLoaded ? 'full' : 'preview'}`}
-            book={activeBook}
-            initialPage={activeBookInitialPage}
-            preferences={preferences}
-            collections={collections}
-            onToggleBookInCollection={handleToggleBookInCollection}
-            onUpdatePreferences={handleUpdatePreferences}
-            onBookContentLoaded={handleBookContentLoaded}
-            onProgressChange={refreshMetadataMaps}
-            onDeletePersonalBook={handleDeletePersonalBook}
-            onClose={handleCloseReader}
-          />
+        {activeBook && (
+          <ReaderErrorBoundary key={activeBook.id} onClose={handleCloseReader}
+            message={t('The reader could not load. Reconnect and try opening the book again.')} closeLabel={t('Close reader')}>
+            {activeBook.originalPdf ? (
+              <OriginalPdfReader
+                key={activeBook.id}
+                book={activeBook}
+                initialPage={activeBookInitialPage}
+                onClose={handleCloseReader}
+                onProgressChange={refreshMetadataMaps}
+                onDelete={handleDeletePersonalBook}
+              />
+            ) : activeBook.originalDocument ? (
+              <DocumentReader
+                key={activeBook.id}
+                book={activeBook}
+                initialPage={activeBookInitialPage}
+                onClose={handleCloseReader}
+                onProgressChange={refreshMetadataMaps}
+                onDelete={handleDeletePersonalBook}
+                collections={collections}
+                onToggleCollection={handleToggleBookInCollection}
+              />
+            ) : (
+              <BookReaderModal
+                key={`${activeBook.id}-${activeBook.isFullTextLoaded ? 'full' : 'preview'}`}
+                book={activeBook}
+                initialPage={activeBookInitialPage}
+                preferences={preferences}
+                collections={collections}
+                onToggleBookInCollection={handleToggleBookInCollection}
+                onUpdatePreferences={handleUpdatePreferences}
+                onBookContentLoaded={handleBookContentLoaded}
+                onProgressChange={refreshMetadataMaps}
+                onDeletePersonalBook={handleDeletePersonalBook}
+                onClose={handleCloseReader}
+              />
+            )}
+          </ReaderErrorBoundary>
         )}
 
         {showCollectionsModal && (

@@ -1,6 +1,6 @@
 import { useDocumentScroll } from '../utils/useDocumentScroll';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, ChevronLeft, ChevronRight, Download, StickyNote, Trash2, X } from 'lucide-react';
+import { Bookmark, ChevronLeft, ChevronRight, Download, Minus, Plus, StickyNote, Trash2, X } from 'lucide-react';
 import type { Book, ReadingCollection } from '../types/library';
 import { getBookBookmarks, getBookPageNotes, getBookProgress, recordBookPageTurn, saveBookPageNote, saveBookProgress, toggleBookBookmark } from '../services/storageService';
 import { isolatedDocument, prepareDocumentLayout, type DocumentLayout } from '../utils/documentLayout';
@@ -32,18 +32,44 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
   const [deleting, setDeleting] = useState(false);
   const pageCount = layout?.pages.length ?? 1;
   const current = Math.max(0, Math.min(page, pageCount - 1));
+  const epub = layout?.kind === 'epub' ? layout : undefined;
+  const rtl = Boolean(epub?.rtl);
+  const [zoom, setZoom] = useState(1);
   const pendingFragment = useRef('');
+  const restoreFrameFocus = useRef(false);
+
+  function goTo(target: number, countTurn = false) {
+    const next = Math.max(0, Math.min(target, pageCount - 1));
+    if (countTurn && next > current) recordBookPageTurn(book.id, current, next, pageCount);
+    setPage(next);
+  }
+
+  function navigateByKey(event: KeyboardEvent | React.KeyboardEvent) {
+    if (!epub || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if ((event.target as Element | null)?.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+    const next = event.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+    if (zoom > 1 && (event.target as Element | null)?.closest?.('[data-epub-stage]')) return;
+    event.preventDefault();
+    const targetPage = current + (next ? 1 : -1);
+    if (targetPage >= 0 && targetPage < pageCount && (event.target as Node | null)?.ownerDocument !== document) {
+      restoreFrameFocus.current = true;
+    }
+    goTo(targetPage, next);
+  }
   const trackScroll = useDocumentScroll(book.id, current, onClose, (target, fragment) => {
     if (target >= 0 && target < pageCount && target !== current) {
       pendingFragment.current = fragment;
-      setPage(target);
+      goTo(target);
     }
-  });
+  }, navigateByKey);
   const stage = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
-  const size = layout?.kind === 'epub' ? layout.sizes[current] : undefined;
+  const size = epub?.sizes[current];
+  const PreviousIcon = rtl ? ChevronRight : ChevronLeft;
+  const NextIcon = rtl ? ChevronLeft : ChevronRight;
   const scale = size && viewport.width > 0 && viewport.height > 0
-    ? Math.min(1, viewport.width / size.width, viewport.height / size.height) : 1;
+    ? Math.min(1, viewport.width / size.width, viewport.height / size.height) * zoom : zoom;
 
   useEffect(() => {
     const element = stage.current;
@@ -87,6 +113,8 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
         if (event.key === 'Escape') {
           event.stopPropagation();
           onClose();
+        } else {
+          navigateByKey(event);
         }
       }}>
       <header className="flex shrink-0 items-center gap-2 border-b border-white/15 px-3 py-2 sm:px-5">
@@ -151,23 +179,29 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
         </form>
       )}
       {error && <p role="alert" className="p-3 text-rose-200">{error}</p>}
-      {pageCount > 1 && (
-        <div className="flex shrink-0 items-center justify-center gap-3 border-b border-white/15 py-1">
-          <button type="button" className={button} aria-label={t('Previous page')} disabled={current === 0} onClick={() => setPage(current - 1)}>
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <span aria-live="polite">{number.format(current + 1)} / {number.format(pageCount)}</span>
-          <button type="button" className={button} aria-label={t('Next page')} disabled={current === pageCount - 1} onClick={() => {
-              recordBookPageTurn(book.id, current, current + 1, pageCount);
-              setPage(current + 1);
-            }}>
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
+      {(pageCount > 1 || size) && (
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/15 py-1">
+          {pageCount > 1 && <>
+            <button type="button" className={button} aria-label={t('Previous page')} disabled={current === 0} onClick={() => goTo(current - 1)}>
+              <PreviousIcon className="size-4" aria-hidden="true" />
+            </button>
+            <span aria-live="polite">{number.format(current + 1)} / {number.format(pageCount)}</span>
+            <button type="button" className={button} aria-label={t('Next page')} disabled={current === pageCount - 1} onClick={() => goTo(current + 1, true)}>
+              <NextIcon className="size-4" aria-hidden="true" />
+            </button>
+          </>}
+          {size && <>
+            <button type="button" className={button} aria-label={t('Zoom out')} disabled={zoom <= 1}
+              onClick={() => setZoom(value => Math.max(1, value - 0.25))}><Minus className="size-4" aria-hidden="true" /></button>
+            <button type="button" className={button} aria-label={t('Zoom in')} disabled={zoom >= 3}
+              onClick={() => setZoom(value => Math.min(3, value + 0.25))}><Plus className="size-4" aria-hidden="true" /></button>
+          </>}
         </div>
       )}
       {!layout ? <p className="p-4" role="status">{t('Opening document…')}</p> : frame ? (
-        <div ref={stage} className={size ? 'grid min-h-0 flex-1 place-items-center overflow-hidden' : 'flex min-h-0 flex-1'}>
-          <div className={size ? 'relative shrink-0 overflow-hidden' : 'flex min-h-0 min-w-0 flex-1'}
+        <div ref={stage} data-epub-stage={size ? true : undefined} tabIndex={size && zoom > 1 ? 0 : undefined} aria-label={size ? t('Original EPUB layout') : undefined}
+          className={size ? 'min-h-0 flex-1 overflow-auto' : 'flex min-h-0 flex-1'}>
+          <div className={size ? 'relative mx-auto shrink-0 overflow-hidden' : 'flex min-h-0 min-w-0 flex-1'}
             style={size ? { width: size.width * scale, height: size.height * scale } : undefined}>
             <iframe key={current} title={t(layout?.kind === 'epub' ? 'Original EPUB layout' : 'Formatted preview')}
               srcDoc={frame} sandbox="allow-same-origin" tabIndex={0}
@@ -176,6 +210,10 @@ export default function DocumentReader({ book, initialPage, collections, onToggl
                 const { contentWindow, contentDocument } = event.currentTarget;
                 if (!contentWindow || !contentDocument) return;
                 trackScroll(contentWindow, contentDocument);
+                if (restoreFrameFocus.current) {
+                  restoreFrameFocus.current = false;
+                  event.currentTarget.focus({ preventScroll: true });
+                }
                 const fragment = pendingFragment.current;
                 pendingFragment.current = '';
                 if (fragment) {

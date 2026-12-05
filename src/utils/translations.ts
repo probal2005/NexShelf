@@ -1,4 +1,13 @@
 export const bengali: Record<string, string> = {
+  "The reader could not load. Reconnect and try opening the book again.": "পাঠক খুলতে পারেনি। ইন্টারনেট সংযোগ ফিরে এলে আবার বইটি খুলুন।",
+  "Find in PDF": "PDF-এ খুঁজুন",
+  "Search PDF text": "PDF-এর লেখায় খুঁজুন",
+  "Find next": "পরের মিল খুঁজুন",
+  "Searching…": "খোঁজা হচ্ছে…",
+  "Match on page": "মিল পাওয়া গেছে পৃষ্ঠায়",
+  "No matches in this PDF.": "এই PDF-এ কোনো মিল পাওয়া যায়নি।",
+  "This PDF has no searchable text.": "এই PDF-এ অনুসন্ধানযোগ্য লেখা নেই।",
+  "Could not search this PDF.": "এই PDF-এ অনুসন্ধান করা যায়নি।",
   "Original EPUB layout": "EPUB-এর মূল বিন্যাস",
   "Embedded PDF preview": "নথিতে থাকা PDF প্রিভিউ",
   "All": "সব",

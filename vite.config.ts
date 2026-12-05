@@ -32,11 +32,14 @@ export default defineConfig(() => {
           }
           const assets = [
             '/index.html',
-            ...fs.readdirSync(path.join(distDir, 'assets')).filter(name => !name.startsWith('pdf')).map(name => `/assets/${name}`),
+            ...fs.readdirSync(path.join(distDir, 'assets')).map(name => `/assets/${name}`),
             ...fs.readdirSync(path.join(distAssets, 'images')).filter(name => name.endsWith('.webp')).map(name => `/src/assets/images/${name}`),
             '/nexshelf-mark.webp',
             '/nexshelf-icon.png',
             '/manifest.webmanifest',
+            ...fs.readdirSync(path.join(distDir, 'pdf-resources'), { recursive: true, encoding: 'utf8' })
+              .filter(name => fs.statSync(path.join(distDir, 'pdf-resources', name)).isFile())
+              .map(name => `/pdf-resources/${name.split(path.sep).join('/')}`),
             '/icons/nexshelf-192.png',
             '/icons/nexshelf-512.png',
             '/icons/nexshelf-maskable-512.png',

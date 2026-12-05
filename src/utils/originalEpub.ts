@@ -232,6 +232,8 @@ export async function openOriginalEpub(bytes: Uint8Array) {
 
   return {
     pages, sizes,
+    rtl: elements(opf, 'spine')[0]?.getAttribute('page-progression-direction') === 'rtl',
+    fixedPageCount: sizes.every(Boolean) ? pages.length : undefined,
     title: elements(opf, 'title')[0]?.textContent?.trim(),
     author: elements(opf, 'creator')[0]?.textContent?.trim(),
   };

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-export function useDocumentScroll(bookId: string, page: number, onClose: () => void, onPageLink?: (page: number, fragment: string) => void) {
+export function useDocumentScroll(bookId: string, page: number, onClose: () => void, onPageLink?: (page: number, fragment: string) => void, onNavigateKey?: (event: KeyboardEvent) => void) {
   const cleanup = useRef<() => void>(undefined);
   const close = useRef(onClose);
   close.current = onClose;
   const pageLink = useRef(onPageLink);
   pageLink.current = onPageLink;
+  const navigateKey = useRef(onNavigateKey);
+  navigateKey.current = onNavigateKey;
 
   const attach = useCallback((target: Window | HTMLElement, keyboard?: Document) => {
     cleanup.current?.();
@@ -29,6 +31,8 @@ export function useDocumentScroll(bookId: string, page: number, onClose: () => v
       if (event.key === 'Escape') {
         event.preventDefault();
         close.current();
+      } else {
+        navigateKey.current?.(event);
       }
     };
     const followFragment = (event: MouseEvent) => {

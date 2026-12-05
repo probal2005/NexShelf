@@ -42,6 +42,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const parserRef = useRef<Worker | null>(null);
+  const editedMetadata = useRef({ title: false, author: false });
   const cancelRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -77,12 +78,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
   };
 
   const processSelectedFile = async (file: File) => {
-    if (isParsing || parserRef.current) return;
+    if (isParsing || isSaving || parserRef.current) return;
     setErrorMsg(null);
-    if (parsedMeta) setContent('');
-    setParsedMeta(null);
-    setOriginalPdf(undefined);
-    setOriginalDocument(undefined);
     if (file.size > MAX_DOCUMENT_BYTES) {
       setErrorMsg(t("Documents must be 20 MB or smaller."));
       return;
@@ -111,9 +108,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
           const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
           setOriginalPdf({ base64, pageCount: pdf.numPages });
           setOriginalDocument({ base64, format: '.pdf', name: file.name });
-          setTitle(previous => previous.trim() ? previous : typeof info?.Title === 'string' && info.Title.trim()
+          setTitle(previous => editedMetadata.current.title && previous.trim() ? previous : typeof info?.Title === 'string' && info.Title.trim()
             ? info.Title.trim() : file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '));
-          setAuthor(previous => previous.trim() ? previous : typeof info?.Author === 'string' ? info.Author : '');
+          setAuthor(previous => editedMetadata.current.author && previous.trim() ? previous : typeof info?.Author === 'string' ? info.Author : '');
           setContent('');
           setParsedMeta({ filename: file.name, format: '.pdf', preview: 'pdf' });
         } finally {
@@ -134,9 +131,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
         const bytes = new Uint8Array(await file.arrayBuffer());
         const { openOriginalEpub } = await import('../utils/originalEpub');
         const epub = await openOriginalEpub(bytes);
-        setOriginalDocument({ base64: bytesToBase64(bytes), format: '.epub', name: file.name });
-        setTitle(previous => previous.trim() ? previous : epub.title || file.name.replace(/\.epub$/i, '').replace(/[_-]+/g, ' '));
-        setAuthor(previous => previous.trim() ? previous : epub.author || '');
+        setOriginalDocument({ base64: bytesToBase64(bytes), format: '.epub', name: file.name, pageCount: epub.fixedPageCount });
+        setOriginalPdf(undefined);
+        setTitle(previous => editedMetadata.current.title && previous.trim() ? previous : epub.title || file.name.replace(/\.epub$/i, '').replace(/[_-]+/g, ' '));
+        setAuthor(previous => editedMetadata.current.author && previous.trim() ? previous : epub.author || '');
         setContent('');
         setParsedMeta({ filename: file.name, format: '.epub', preview: 'epub' });
       } catch (error) {
@@ -206,13 +204,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
       setOriginalDocument(original);
       setOriginalPdf(embeddedPdf);
 
-      if (!title.trim()) {
+      if (!editedMetadata.current.title || !title.trim()) {
         setTitle(
           parsed.suggestedTitle?.trim() ||
             file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ')
         );
       }
-      if (!author.trim()) {
+      if (!editedMetadata.current.author || !author.trim()) {
         setAuthor(parsed.suggestedAuthor?.trim() || 'Personal Archive');
       }
 
@@ -264,6 +262,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
     setOriginalDocument(undefined);
     setErrorMsg(null);
     setParsedMeta(null);
+    editedMetadata.current = { title: false, author: false };
     setTitle('Field Notes on Tactile Typography');
     setAuthor('Elena Vance');
     setContent(
@@ -279,6 +278,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isParsing || isSaving) return;
     if (!title.trim()) {
       setErrorMsg(t("Please enter a book title before shelving."));
       return;
@@ -306,7 +306,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
       category,
       source: 'Personal Shelf',
       year: String(new Date().getFullYear()),
-      pageCountEstimate: originalPdf?.pageCount ?? estimatedPages,
+      pageCountEstimate: originalPdf?.pageCount ?? originalDocument?.pageCount ?? estimatedPages,
       summary: originalPdf ? `${originalDocument?.format === '.pages' ? 'Pages' : 'Original PDF'} · ${originalPdf.pageCount} pages` : content.trim().slice(0, 120).replace(/\s+/g, ' ') || originalDocument?.name || '',
       fallbackArt: ART_PERSONAL,
       spineColor: palette.bg,
@@ -452,7 +452,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
                   id="upload-book-title"
                   type="text"
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={e => { editedMetadata.current.title = true; setTitle(e.target.value); }}
                   placeholder={t("e.g., Walden Notes")}
                   className="mt-1.5 w-full rounded-lg border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
                 />
@@ -466,7 +466,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
                   id="upload-book-author"
                   type="text"
                   value={author}
-                  onChange={(e) => setAuthor(e.target.value)}
+                  onChange={e => { editedMetadata.current.author = true; setAuthor(e.target.value); }}
                   placeholder={t("e.g., Henry David Thoreau")}
                   className="mt-1.5 w-full rounded-lg border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
                 />

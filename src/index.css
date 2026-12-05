@@ -450,3 +450,37 @@
 .document-source {
   font-family: 'NexShelf Bengali', ui-monospace, monospace;
 }
+
+/* PDF.js supplies the glyph coordinates while the canvas paints the original page. */
+.nexshelf-pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  color-scheme: only light;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.nexshelf-pdf-text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+}
+.nexshelf-pdf-text-layer > :not(.markedContent),
+.nexshelf-pdf-text-layer .markedContent span:not(.markedContent) {
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(var(--min-font-size-inv));
+}
+.nexshelf-pdf-text-layer .markedContent { display: contents; }
+.nexshelf-pdf-text-layer ::selection { background: rgb(37 99 235 / 35%); }

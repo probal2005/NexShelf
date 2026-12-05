@@ -31,8 +31,11 @@ self.addEventListener('fetch', event => {
   } else if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/src/assets/images/') || url.pathname.startsWith('/pdf-resources/') ||
              (self.NEXSHELF_SHELL_ASSETS.includes(url.pathname) && url.pathname !== '/index.html')) {
     event.respondWith(caches.open(cacheName).then(async cache => {
-      const cached = await cache.match(request) ||
-        (url.pathname.startsWith('/assets/') && await caches.match(request));
+      // Precache and module-preload requests can send different Origin headers.
+      // These same-origin static files have identical bytes across request modes.
+      const options = { ignoreVary: true };
+      const cached = await cache.match(request, options) ||
+        (url.pathname.startsWith('/assets/') && await caches.match(request, options));
       if (cached) return cached;
       const response = await fetch(request);
       if (response.ok) await cache.put(request, response.clone()).catch(() => {});

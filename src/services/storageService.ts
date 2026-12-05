@@ -582,7 +582,11 @@ function isBackupBook(value: unknown): value is Book {
       book.originalDocument.name.length > 0 && book.originalDocument.name.length <= 1024 &&
       typeof book.originalDocument.format === 'string' && book.originalDocument.format.length <= 100 &&
       typeof book.originalDocument.base64 === 'string' && book.originalDocument.base64.length > 0 &&
-      book.originalDocument.base64.length <= MAX_DOCUMENT_BASE64
+      book.originalDocument.base64.length <= MAX_DOCUMENT_BASE64 &&
+      (book.originalDocument.pageCount === undefined || (
+        Number.isInteger(book.originalDocument.pageCount) &&
+        book.originalDocument.pageCount >= 1 && book.originalDocument.pageCount <= 1000
+      ))
     )) &&
     (book.originalPdf === undefined || (
       book.originalPdf && typeof book.originalPdf.base64 === 'string' &&

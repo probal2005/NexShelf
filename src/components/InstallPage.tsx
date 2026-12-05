@@ -104,7 +104,7 @@ export default function InstallPage() {
                 <Download className="size-4" aria-hidden="true" /> {t('Download')} <span className="break-all">{file}</span>
               </a>
             )}
-            {command && <pre aria-label={t('Install command')} className="mt-3 overflow-x-auto rounded-lg bg-black/40 p-3 text-xs leading-relaxed text-slate-200"><code>{command}</code></pre>}
+            {command && <pre tabIndex={0} aria-label={t('Install command')} className="mt-3 overflow-x-auto rounded-lg bg-black/40 p-3 text-xs leading-relaxed text-slate-200"><code>{command}</code></pre>}
           </section>
         ))}
       </div>

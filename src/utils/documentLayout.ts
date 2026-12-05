@@ -6,7 +6,7 @@ import { decodeDocumentText, originalBytes, type OriginalDocument } from './docu
 
 export type DocumentLayout =
   | { kind: 'html' | 'source' | 'extract'; pages: string[] }
-  | { kind: 'epub'; pages: string[]; sizes: (EpubPageSize | undefined)[] };
+  | { kind: 'epub'; pages: string[]; rtl: boolean; sizes: (EpubPageSize | undefined)[] };
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
@@ -152,8 +152,8 @@ export async function prepareDocumentLayout(document: OriginalDocument, extracte
   try {
     if (format === '.epub') {
       const { openOriginalEpub } = await import('./originalEpub');
-      const { pages, sizes } = await openOriginalEpub(bytes);
-      return { kind: 'epub', pages, sizes };
+      const { pages, sizes, rtl } = await openOriginalEpub(bytes);
+      return { kind: 'epub', pages, sizes, rtl };
     }
     if (format === '.docx') {
       const { openDocumentArchive } = await import('./documentParser');

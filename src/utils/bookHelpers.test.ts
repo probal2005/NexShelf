@@ -129,6 +129,14 @@ test('mergeUniqueBooks deduplicates by id and title/author pair', () => {
   assert.equal(merged.length, 3);
 });
 
+test('mergeUniqueBooks keeps separately uploaded editions of the same title', () => {
+  const catalog = SAMPLE_BOOKS[0];
+  const scan = { ...catalog, id: 'personal-scan', isPersonal: true };
+  const edition = { ...catalog, id: 'personal-edition', isPersonal: true };
+  assert.deepEqual(mergeUniqueBooks([catalog], [scan, edition, scan]).map(book => book.id),
+    [catalog.id, scan.id, edition.id]);
+});
+
 test('sortBooksForShelf sorts by recent, alphabetical, and progress accurately', () => {
   const books: Book[] = [
     { ...SAMPLE_BOOKS[0], id: 'b-zeta', title: 'Zeta Manuscript', addedAt: 100 },

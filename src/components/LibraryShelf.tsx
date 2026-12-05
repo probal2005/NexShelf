@@ -181,7 +181,10 @@ export const LibraryShelf: React.FC<LibraryShelfProps> = ({
             </>
           )}
           <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{book.pageCountEstimate} pp</span>
+          <span className="tabular-nums">
+            {book.originalDocument?.format === '.epub' && !book.originalDocument.pageCount
+              ? 'EPUB' : `${book.pageCountEstimate} pp`}
+          </span>
           {percentRead > 0 && (
             <>
               <span aria-hidden="true">·</span>

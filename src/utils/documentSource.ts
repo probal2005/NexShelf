@@ -5,6 +5,7 @@ export interface OriginalDocument {
   name: string;
   format: string;
   base64: string;
+  pageCount?: number;
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
