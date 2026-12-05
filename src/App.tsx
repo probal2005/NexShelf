@@ -94,6 +94,7 @@ import { KeyboardShortcutsOverlay } from './components/KeyboardShortcutsOverlay'
 import { ShelfAtmosphereParticles } from './components/ShelfAtmosphereParticles';
 import { CollectionsModal } from './components/CollectionsModal';
 
+const OriginalPdfReader = lazy(() => import('./components/OriginalPdfReader'));
 const BookReaderModal = lazy(() => import('./components/BookReaderModal').then(module => ({ default: module.BookReaderModal })));
 
 const UploadModal = lazy(() => import('./components/UploadModal').then(module => ({ default: module.UploadModal })));
@@ -1065,7 +1066,16 @@ export default function App() {
         </div>
       )}
       <Suspense fallback={<p role="status" className="fixed inset-x-0 bottom-4 z-50 text-center">Loading…</p>}>
-        {activeBook && (
+        {activeBook?.originalPdf ? (
+          <OriginalPdfReader
+            key={activeBook.id}
+            book={activeBook}
+            initialPage={activeBookInitialPage}
+            onClose={handleCloseReader}
+            onProgressChange={refreshMetadataMaps}
+            onDelete={handleDeletePersonalBook}
+          />
+        ) : activeBook && (
           <BookReaderModal
             key={`${activeBook.id}-${activeBook.isFullTextLoaded ? 'full' : 'preview'}`}
             book={activeBook}

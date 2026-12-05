@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, FileText, Loader2, Upload, X } from 'lucide-react';
 import type { Book, ShelfCategory } from '../types/library';
 import { ART_PERSONAL } from '../data/seedBooks';
+import { MAX_PDF_BYTES, MAX_PDF_PAGES, openPdf } from '../utils/pdfDocument';
 import type { ParsedBookDocument } from '../utils/documentParser';
 import { PRIMARY_BOOK_FORMATS, UPLOAD_FILE_ACCEPT } from '../utils/documentFormats';
 
@@ -23,6 +24,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
   const [author, setAuthor] = useState('');
   const [category, setCategory] = useState<ShelfCategory>('personal');
   const [content, setContent] = useState('');
+  const [originalPdf, setOriginalPdf] = useState<Book['originalPdf']>();
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
@@ -71,14 +73,48 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
   };
 
   const processSelectedFile = async (file: File) => {
-    if (parserRef.current) return;
+    if (isParsing || parserRef.current) return;
     setErrorMsg(null);
     setParsedMeta(null);
-    if (file.size > 20 * 1024 * 1024) {
+    setOriginalPdf(undefined);
+    if (file.size > MAX_PDF_BYTES) {
       setErrorMsg('Documents must be 20 MB or smaller.');
       return;
     }
     setIsParsing(true);
+    if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+      try {
+        const task = await openPdf(new Uint8Array(await file.arrayBuffer()));
+        try {
+          const pdf = await task.promise;
+          if (pdf.numPages > MAX_PDF_PAGES) throw new Error('PDFs must contain 800 pages or fewer.');
+          const meta = await pdf.getMetadata().catch(() => null);
+          const info = meta?.info as Record<string, unknown> | undefined;
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(file);
+          });
+          setOriginalPdf({ base64: dataUrl.slice(dataUrl.indexOf(',') + 1), pageCount: pdf.numPages });
+          setTitle(previous => previous.trim() ? previous : typeof info?.Title === 'string' && info.Title.trim()
+            ? info.Title.trim() : file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '));
+          setAuthor(previous => previous.trim() ? previous : typeof info?.Author === 'string' ? info.Author : '');
+          setContent('');
+          setParsedMeta({ filename: file.name, format: '.pdf', words: 0 });
+        } finally {
+          await task.destroy();
+        }
+      } catch (error) {
+        setErrorMsg(error instanceof Error && error.name === 'PasswordException'
+          ? 'Unlock the PDF before importing it.'
+          : error instanceof Error ? error.message : 'Could not open this PDF.');
+      } finally {
+        setIsParsing(false);
+      }
+      return;
+    }
+
     let worker: Worker | undefined;
     try {
       const parser = new Worker(new URL('../utils/documentParser.worker.ts', import.meta.url), { type: 'module' });
@@ -159,6 +195,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
   };
 
   const handleLoadSample = () => {
+    setOriginalPdf(undefined);
     setErrorMsg(null);
     setParsedMeta(null);
     setTitle('Field Notes on Tactile Typography');
@@ -184,7 +221,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
       setErrorMsg('Manuscripts must contain 4 million characters or fewer.');
       return;
     }
-    if (content.trim().length < 20) {
+    if (!originalPdf && content.trim().length < 20) {
       setErrorMsg('Please upload a supported document or enter at least 20 characters of manuscript content.');
       return;
     }
@@ -203,12 +240,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
       category,
       source: 'Personal Shelf',
       year: String(new Date().getFullYear()),
-      pageCountEstimate: estimatedPages,
-      summary: `${content.trim().slice(0, 120).replace(/\s+/g, ' ')}...`,
+      pageCountEstimate: originalPdf?.pageCount ?? estimatedPages,
+      summary: originalPdf ? `Original PDF · ${originalPdf.pageCount} pages` : `${content.trim().slice(0, 120).replace(/\s+/g, ' ')}...`,
       fallbackArt: ART_PERSONAL,
       spineColor: palette.bg,
       spineAccent: palette.accent,
       content: content.trim(),
+      ...(originalPdf ? { originalPdf } : {}),
       isFullTextLoaded: true,
       isPersonal: true,
       addedAt: Date.now(),
@@ -284,7 +322,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
                   </span>
                   <span>
                     <span className="block font-medium text-amber-300">
-                      {isParsing ? 'Extracting manuscript text...' : 'Choose or drop a book / document'}
+                      {isParsing ? 'Opening document…' : 'Choose or drop a book / document'}
                     </span>
                     <span className="block text-xs text-slate-400">
                       Parsed privately in your browser — no external upload
@@ -302,6 +340,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
                 <button
                   type="button"
                   onClick={handleLoadSample}
+                  disabled={isParsing}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 whitespace-nowrap hover:bg-white/10"
                 >
                   <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -325,7 +364,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
                   <span className="truncate">
                     Loaded <strong>{parsedMeta.filename}</strong> ({parsedMeta.format}) ·{' '}
-                    <span className="tabular-nums">{parsedMeta.words.toLocaleString()}</span> words
+                    {originalPdf ? 'Original pages' : `${parsedMeta.words.toLocaleString()} words`}
                   </span>
                 </div>
               )}
@@ -400,7 +439,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
               </div>
             </div>
 
-            <div>
+            {originalPdf ? (
+              <p className="text-sm text-emerald-200">Original PDF layout preserved · {originalPdf.pageCount} pages</p>
+            ) : <div>
               <label htmlFor="upload-book-content" className="block text-xs font-medium text-slate-300">
                 Manuscript Text
               </label>
@@ -412,7 +453,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onAddBook, onClose }) 
                 placeholder="Upload any supported file above or paste text / Markdown chapters here..."
                 className="mt-1.5 w-full rounded-lg border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
               />
-            </div>
+            </div>}
 
             {isParsing && (
               <button type="button" className="underline" onClick={() => cancelRef.current?.()}>Cancel import</button>

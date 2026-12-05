@@ -575,7 +575,13 @@ function isBackupBook(value: unknown): value is Book {
     typeof book.spineColor === 'string' && typeof book.spineAccent === 'string' &&
     ['classics', 'science', 'philosophy', 'personal'].includes(book.category ?? '') &&
     typeof book.summary === 'string' && book.source === 'Personal Shelf' &&
-    typeof book.fallbackArt === 'string';
+    typeof book.fallbackArt === 'string' &&
+    (book.originalPdf === undefined || (
+      book.originalPdf && typeof book.originalPdf.base64 === 'string' &&
+      book.originalPdf.base64.length > 0 && book.originalPdf.base64.length <= 27_962_028 &&
+      Number.isInteger(book.originalPdf.pageCount) &&
+      book.originalPdf.pageCount >= 1 && book.originalPdf.pageCount <= 800
+    ));
 }
 
 export async function importLibraryBackup(file: File): Promise<void> {

@@ -43,6 +43,7 @@ export interface Book {
   /** Built-in offline text or previously cached/uploaded text */
   content: string;
   sampleContent?: string;
+  originalPdf?: { base64: string; pageCount: number };
   /** True once full unabridged text has been downloaded or if local */
   isFullTextLoaded?: boolean;
   isPersonal?: boolean;
