@@ -47,7 +47,7 @@ export default function OriginalPdfReader({ book, initialPage, collections, onTo
   const [page, setPage] = useState(() => Math.max(0, Math.min(original.pageCount - 1,
     initialPage ?? getBookProgress(book.id)?.pageIndex ?? 0)));
   const [bookmarks, setBookmarks] = useState(() => getBookBookmarks(book.id));
-  const [{ width, height }, setViewportSize] = useState({ width: 0, height: 0 });
+  const [{ width, height, frameWidth }, setViewportSize] = useState({ width: 0, height: 0, frameWidth: 0 });
   const [zoom, setZoom] = useState(1);
   const [notesOpen, setNotesOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -58,7 +58,7 @@ export default function OriginalPdfReader({ book, initialPage, collections, onTo
   const pageCount = pdf?.numPages ?? original.pageCount;
   const activePage = Math.min(page, pageCount - 1);
   const voice = usePdfReadAloud(pdf, activePage);
-  const spread = pageCount > 1 && (layout === 'spread' || (layout === undefined && width >= 900));
+  const spread = pageCount > 1 && (layout === 'spread' || (layout === undefined && frameWidth >= 900));
   const start = spread ? activePage - activePage % 2 : activePage;
   const end = Math.min(start + (spread ? 1 : 0), pageCount - 1);
   const pages = leaves?.forPage === start && leaves.spread === spread ? leaves.pages : [];
@@ -67,7 +67,7 @@ export default function OriginalPdfReader({ book, initialPage, collections, onTo
   const naturalWidth = naturalSizes.reduce((sum, size) => sum + size.width, 0) +
     (blankLeaf ? naturalSizes[0].width : 0);
   const naturalHeight = Math.max(0, ...naturalSizes.map(size => size.height));
-  const fitWidth = Math.max(1, Math.min(width - 60, spread ? 1440 : 1000) - (spread ? 8 : 0));
+  const fitWidth = Math.max(1, Math.min(width - 34, spread ? 1440 : 1000) - (spread ? 8 : 0));
   const scale = naturalWidth > 0
     ? Math.min(fitWidth / naturalWidth, spread && height > 160 ? (height - 100) / naturalHeight : Infinity) * zoom
     : 1;
@@ -98,7 +98,11 @@ export default function OriginalPdfReader({ book, initialPage, collections, onTo
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setViewportSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    const observer = new ResizeObserver(([entry]) => setViewportSize({
+      width: entry.contentRect.width,
+      height: entry.contentRect.height,
+      frameWidth: element.parentElement?.clientWidth ?? entry.contentRect.width,
+    }));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -204,6 +208,7 @@ export default function OriginalPdfReader({ book, initialPage, collections, onTo
     }
   }
 
+  const arrowClass = 'inline-flex size-10 items-center justify-center rounded-full border border-amber-200/30 bg-slate-950/90 text-amber-100 shadow-lg hover:border-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-35 sm:size-11';
   const buttonClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 text-sm text-slate-100 hover:bg-white/10 disabled:opacity-40';
   return (
     <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Reading ${book.title}`}
@@ -261,11 +266,9 @@ export default function OriginalPdfReader({ book, initialPage, collections, onTo
         <button type="button" className={buttonClass} onClick={onClose} aria-label={t("Close reader")}><X className="h-4 w-4" aria-hidden="true" /></button>
       </header>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-white/10 px-2 py-2">
-        <button type="button" className={buttonClass} onClick={() => turn(-1)} disabled={start === 0} aria-label={t('Previous page')}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
         <span className="text-xs tabular-nums" aria-live="polite">
           {t(start === end ? 'Page' : 'Pages')} {number.format(start + 1)}{start !== end && `–${number.format(end + 1)}`} / {number.format(pageCount)}
         </span>
-        <button type="button" className={buttonClass} onClick={() => turn(1)} disabled={end >= pageCount - 1} aria-label={t('Next page')}><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
         <input type="range" min={1} max={pageCount} value={activePage + 1} onChange={event => goTo(Number(event.target.value) - 1)} aria-label={t('Jump to PDF page')} className="w-18 accent-amber-400 sm:w-32" />
         {pageCount > 1 && (
           <button type="button" className={buttonClass} aria-pressed={spread} aria-label={t('Two-page book view')}
@@ -338,47 +341,63 @@ export default function OriginalPdfReader({ book, initialPage, collections, onTo
       )}
       {(voice.notice || controlNotice) && <p role="status" className="px-4 py-2 text-sm text-amber-200">{voice.notice ? t(voice.notice) : controlNotice}</p>}
       {error && <p role="alert" className="px-4 py-2 text-sm text-rose-200">{error}</p>}
-      <div ref={viewport} className="min-h-0 flex-1 overflow-auto bg-gradient-to-b from-[#171b26] to-[#090c14]">
-        <div ref={stage} className="relative mx-auto w-max min-w-full px-6 py-6"
-          style={!pages.length && snapshot ? { minHeight: snapshot.top + snapshot.height } : undefined}>
-          {!pages.length && !error && <p role="status" className="text-center text-sm text-slate-300">{t('Rendering PDF page…')}</p>}
-          {pages.length > 0 && (
-            <div data-testid="pdf-book" data-layout={spread ? 'spread' : 'single'}
-              className="nexshelf-pdf-book mx-auto flex w-max items-start">
-              {pages.map(leaf => (
-                <div className="relative min-w-0" key={leaf.pageNumber}>
-                  {bookmarks.includes(leaf.pageNumber - 1) && (
-                    <span aria-hidden="true" className="absolute right-3 bottom-full grid h-6 w-5 place-items-center rounded-t-sm bg-amber-400 text-[#39251e] shadow">
-                      <Bookmark className="size-3.5 fill-current" />
-                    </span>
-                  )}
-                  <PdfBookPage page={leaf} pageCount={pageCount} scale={scale} />
-                  {spread && (
-                    <div className="flex items-center justify-center gap-1 bg-[#39251e] px-1 py-1">
-                      <button type="button" aria-pressed={leaf.pageNumber === activePage + 1}
-                        aria-label={`${t('Select PDF page for notes and bookmarks')} ${number.format(leaf.pageNumber)}`}
-                        onClick={() => goTo(leaf.pageNumber - 1)}
-                        className="min-h-8 min-w-10 rounded-md px-2 text-xs tabular-nums text-amber-50 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-300 aria-pressed:bg-amber-200 aria-pressed:text-slate-950">
-                        {number.format(leaf.pageNumber)}
-                      </button>
-                      <button type="button" aria-pressed={bookmarks.includes(leaf.pageNumber - 1)}
-                        aria-label={`${t('Toggle bookmark on page')} ${number.format(leaf.pageNumber)}`}
-                        className="grid size-8 place-items-center rounded-md text-amber-200 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-300"
-                        onClick={() => bookmarkPage(leaf.pageNumber - 1)}>
-                        <Bookmark className={`size-4 ${bookmarks.includes(leaf.pageNumber - 1) ? 'fill-current' : ''}`} aria-hidden="true" />
-                      </button>
+      <div className="flex min-h-0 flex-1 justify-center bg-gradient-to-b from-[#171b26] to-[#090c14]">
+        <div className="flex min-h-0 w-full max-w-[100rem]">
+          <div className="grid w-11 shrink-0 place-items-center sm:w-16">
+            <button type="button" className={arrowClass} onClick={() => turn(-1)} disabled={!pdf || start === 0}
+              aria-label={t('Previous page')} title={t('Previous page')}>
+              <ChevronLeft className="size-6" aria-hidden="true" />
+            </button>
+          </div>
+          <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-auto">
+            <div ref={stage} className="relative mx-auto w-max min-w-full px-3 py-6"
+              style={!pages.length && snapshot ? { minHeight: snapshot.top + snapshot.height } : undefined}>
+              {!pages.length && !error && <p role="status" className="text-center text-sm text-slate-300">{t('Rendering PDF page…')}</p>}
+              {pages.length > 0 && (
+                <div data-testid="pdf-book" data-layout={spread ? 'spread' : 'single'}
+                  className="nexshelf-pdf-book mx-auto flex w-max items-start">
+                  {pages.map(leaf => (
+                    <div className="relative min-w-0" key={leaf.pageNumber}>
+                      {bookmarks.includes(leaf.pageNumber - 1) && (
+                        <span aria-hidden="true" className="absolute right-3 bottom-full grid h-6 w-5 place-items-center rounded-t-sm bg-amber-400 text-[#39251e] shadow">
+                          <Bookmark className="size-3.5 fill-current" />
+                        </span>
+                      )}
+                      <PdfBookPage page={leaf} pageCount={pageCount} scale={scale} />
+                      {spread && (
+                        <div className="flex items-center justify-center gap-1 bg-[#39251e] px-1 py-1">
+                          <button type="button" aria-pressed={leaf.pageNumber === activePage + 1}
+                            aria-label={`${t('Select PDF page for notes and bookmarks')} ${number.format(leaf.pageNumber)}`}
+                            onClick={() => goTo(leaf.pageNumber - 1)}
+                            className="min-h-8 min-w-10 rounded-md px-2 text-xs tabular-nums text-amber-50 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-300 aria-pressed:bg-amber-200 aria-pressed:text-slate-950">
+                            {number.format(leaf.pageNumber)}
+                          </button>
+                          <button type="button" aria-pressed={bookmarks.includes(leaf.pageNumber - 1)}
+                            aria-label={`${t('Toggle bookmark on page')} ${number.format(leaf.pageNumber)}`}
+                            className="grid size-8 place-items-center rounded-md text-amber-200 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-300"
+                            onClick={() => bookmarkPage(leaf.pageNumber - 1)}>
+                            <Bookmark className={`size-4 ${bookmarks.includes(leaf.pageNumber - 1) ? 'fill-current' : ''}`} aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
                     </div>
+                  ))}
+                  {blankLeaf && (
+                    <div aria-hidden="true" className="bg-[#f5efe2]" style={{ width: naturalSizes[0].width * scale,
+                      height: pages[0].getViewport({ scale }).height }} />
                   )}
                 </div>
-              ))}
-              {blankLeaf && (
-                <div aria-hidden="true" className="bg-[#f5efe2]" style={{ width: naturalSizes[0].width * scale,
-                  height: pages[0].getViewport({ scale }).height }} />
               )}
+              {snapshot && <PdfPageTurn key={snapshot.id} snapshot={snapshot}
+                onFinish={() => setSnapshot(current => current?.id === snapshot.id ? undefined : current)} />}
             </div>
-          )}
-          {snapshot && <PdfPageTurn key={snapshot.id} snapshot={snapshot}
-            onFinish={() => setSnapshot(current => current?.id === snapshot.id ? undefined : current)} />}
+          </div>
+          <div className="grid w-11 shrink-0 place-items-center sm:w-16">
+            <button type="button" className={arrowClass} onClick={() => turn(1)} disabled={!pdf || end >= pageCount - 1}
+              aria-label={t('Next page')} title={t('Next page')}>
+              <ChevronRight className="size-6" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
