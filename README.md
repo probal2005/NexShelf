@@ -5,7 +5,7 @@
   <p>
     <a href="https://nexshelf.vercel.app/">Open the library</a> ·
     <a href="https://nexshelf.vercel.app/?install=1">Install or download</a> ·
-    <a href="./public/downloads/INSTALL.md">Installation guide</a>
+    <a href="./INSTALL.md">Installation guide</a>
   </p>
 </div>
 
@@ -67,7 +67,7 @@ curl -fLO https://nexshelf.vercel.app/downloads/nexshelf-macos.sh &&
 sh ./nexshelf-macos.sh
 ```
 
-For browser requirements, fallbacks, and uninstall steps, see the [complete installation guide](./public/downloads/INSTALL.md).
+For browser requirements, fallbacks, and uninstall steps, see the [complete installation guide](./INSTALL.md).
 
 ## Develop locally
 
