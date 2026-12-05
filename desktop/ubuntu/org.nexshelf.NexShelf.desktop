@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=NexShelf
+GenericName=Personal Library
+GenericName[bn]=ব্যক্তিগত লাইব্রেরি
+Comment=Open NexShelf in its own window
+Comment[bn]=NexShelf আলাদা উইন্ডোতে খুলুন
+Exec=nexshelf
+Icon=org.nexshelf.NexShelf
+Terminal=false
+Categories=Education;Literature;
+Keywords=books;library;reader;
+StartupNotify=false

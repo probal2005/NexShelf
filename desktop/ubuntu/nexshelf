@@ -1,0 +1,31 @@
+#!/bin/sh
+
+url='https://nexshelf.vercel.app/'
+
+launch() {
+    for browser do
+        if command -v "$browser" >/dev/null 2>&1; then
+            exec "$browser" "--app=$url"
+        fi
+    done
+}
+
+# Reuse the selected browser's profile so that its existing library is available.
+if command -v xdg-settings >/dev/null 2>&1; then
+    case "$(xdg-settings get default-web-browser 2>/dev/null)" in
+        chromium*.desktop) launch chromium chromium-browser /snap/bin/chromium ;;
+        google-chrome*.desktop) launch google-chrome-stable google-chrome ;;
+        microsoft-edge*.desktop) launch microsoft-edge-stable microsoft-edge ;;
+        brave*.desktop) launch brave-browser brave ;;
+    esac
+fi
+
+launch google-chrome-stable google-chrome chromium chromium-browser /snap/bin/chromium \
+    microsoft-edge-stable microsoft-edge brave-browser brave
+
+message='Install Chromium, Google Chrome, Microsoft Edge, or Brave to open NexShelf. On Ubuntu, you can run: sudo snap install chromium'
+if command -v notify-send >/dev/null 2>&1; then
+    notify-send 'NexShelf' "$message" 2>/dev/null || :
+fi
+printf '%s\n' "$message" >&2
+exit 1
